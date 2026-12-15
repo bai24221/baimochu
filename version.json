@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "2.2",
-  "url": "https://zhxyqd.gicp.fun/app.apk",
-  "notes": "1. 启动时自动检查更新\n2. 发现新版本弹窗提示，一键下载\n3. 下载后覆盖安装，数据不会丢失"
+  "versionCode": 14,
+  "versionName": "2.3",
+  "url": "https://bai24221.github.io/baimochu/app.apk",
+  "notes": "1. 登录失败自动退避，避免频繁重试\n2. 账号被锁定时暂停 30 分钟并提示\n3. 启动时检查更新"
 }
