@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "2.3",
+  "versionCode": 15,
+  "versionName": "2.4",
   "url": "https://bai24221.github.io/baimochu/app.apk",
-  "notes": "1. 登录失败自动退避，避免频繁重试\n2. 账号被锁定时暂停 30 分钟并提示\n3. 启动时检查更新"
+  "notes": "1. 新增手动签到按钮：可签到的课点一下立即签到\n2. 登录失败自动退避，避免频繁重试\n3. 账号被锁定时暂停 30 分钟并提示"
 }
