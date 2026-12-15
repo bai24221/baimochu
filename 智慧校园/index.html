@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>智慧校园签到 · 下载</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(180deg,#EEF3FF 0%,#F7F8FC 55%,#FFFFFF 100%);
+    min-height: 100vh; color:#1F2330;
+    display:flex; flex-direction:column; align-items:center;
+    padding: 32px 20px 40px;
+  }
+  .logo {
+    width:104px; height:104px; border-radius:50%;
+    background:#fff; box-shadow:0 10px 30px rgba(45,108,214,.16);
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom:20px; overflow:hidden;
+  }
+  .logo img { width:86%; height:86%; object-fit:contain; }
+  h1 { font-size:24px; font-weight:700; letter-spacing:.5px; }
+  .meta { font-size:13px; color:#9AA1AE; margin-top:8px; }
+  .badge {
+    display:inline-block; margin-top:12px; padding:5px 12px; border-radius:20px;
+    background:#E6F0FF; color:#2D6CD6; font-size:12px; font-weight:600;
+  }
+  .btn {
+    display:block; width:100%; max-width:420px; margin:28px 0 0;
+    padding:17px; border-radius:16px; text-align:center; text-decoration:none;
+    background:linear-gradient(135deg,#4B8CF7,#2D6CD6); color:#fff;
+    font-size:17px; font-weight:700; letter-spacing:1px;
+    box-shadow:0 10px 26px rgba(45,108,214,.32);
+    transition: transform .15s ease;
+  }
+  .btn:active { transform: scale(.975); }
+  .sub { font-size:12px; color:#9AA1AE; margin-top:10px; text-align:center; }
+
+  .card {
+    width:100%; max-width:420px; background:#fff; border-radius:20px;
+    padding:20px; margin-top:24px; box-shadow:0 4px 20px rgba(31,35,48,.06);
+  }
+  .card h2 { font-size:15px; font-weight:700; margin-bottom:14px; }
+  .step { display:flex; gap:12px; margin-bottom:14px; font-size:13.5px; line-height:1.55; }
+  .step:last-child { margin-bottom:0; }
+  .n {
+    flex:0 0 22px; height:22px; border-radius:50%; background:#E6F0FF; color:#2D6CD6;
+    font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center;
+    margin-top:1px;
+  }
+  .step b { font-weight:600; }
+  .hint { color:#9AA1AE; font-size:12px; }
+
+  .warn {
+    width:100%; max-width:420px; background:#FFF8E6; border:1px solid #FFE7A8;
+    border-radius:16px; padding:16px; margin-top:18px; font-size:13px; line-height:1.6;
+    color:#8A6B12;
+  }
+  .warn b { display:block; margin-bottom:6px; font-size:13.5px; color:#B07400; }
+
+  .feat { width:100%; max-width:420px; margin-top:18px; display:grid;
+          grid-template-columns:1fr 1fr; gap:10px; }
+  .feat div { background:#fff; border-radius:14px; padding:13px; font-size:12.5px;
+              color:#4A5160; box-shadow:0 2px 10px rgba(31,35,48,.04); }
+  .feat span { display:block; font-size:16px; margin-bottom:5px; }
+
+  footer { margin-top:32px; font-size:11.5px; color:#B9C2D0; text-align:center; line-height:1.7; }
+</style>
+</head>
+<body>
+
+  <div class="logo"><img src="icon.png" alt="图标"></div>
+  <h1>智慧校园签到</h1>
+  <div class="meta">版本 2.1 · 310 KB · Android 7.0+</div>
+  <div class="badge">课表查看 · 自动签到 · 课程提醒</div>
+
+  <a class="btn" href="app.apk" download>立即下载 APK</a>
+  <div class="sub">下载后在通知栏点击安装</div>
+
+  <div class="card">
+    <h2>安装步骤</h2>
+    <div class="step"><div class="n">1</div><div>点上面的按钮下载，等待完成<br><span class="hint">微信里可能提示"已停止访问"，右上角选择「在浏览器中打开」</span></div></div>
+    <div class="step"><div class="n">2</div><div>打开文件，勾选 <b>「已知悉应用风险」</b> → 点 <b>「仍然安装」</b></div></div>
+    <div class="step"><div class="n">3</div><div>打开 App，填学号和密码，点 <b>「保存并启动守护」</b></div></div>
+    <div class="step"><div class="n">4</div><div>允许通知权限，再点 <b>「关闭电池优化」</b>，在列表里选「不优化」</div></div>
+  </div>
+
+  <div class="warn">
+    <b>⚠ 为什么安装时提示「签名来源不明」</b>
+    这个应用没有上架应用商店，用的是自签名证书，系统无法追溯开发者主体，所以会提示风险。这是正常现象，不影响使用。勾选「已知悉应用风险」继续安装即可，只需操作一次。
+  </div>
+
+  <div class="feat">
+    <div><span>📅</span>课表查看 · 教室教师</div>
+    <div><span>✅</span>窗口开启自动签到</div>
+    <div><span>🔔</span>每天三次课程提醒</div>
+    <div><span>🔄</span>开机自启 · 后台常驻</div>
+  </div>
+
+  <footer>
+    仅用于个人学习 · MIT License<br>
+    请勿用于代替实际上课
+  </footer>
+
+</body>
+</html>
