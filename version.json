@@ -1,6 +1,8 @@
 {
-  "versionCode": 15,
-  "versionName": "2.4",
+  "versionCode": 17,
+  "versionName": "2.6",
+  "size": "317 KB",
+  "date": "2026-12-16",
   "url": "https://bai24221.github.io/baimochu/app.apk",
-  "notes": "1. 新增手动签到按钮：可签到的课点一下立即签到\n2. 登录失败自动退避，避免频繁重试\n3. 账号被锁定时暂停 30 分钟并提示"
+  "notes": "1. 新增手动签到按钮\n2. 更新弹窗带下载进度\n3. 登录失败自动退避\n\n这是测试版本号，用于验证更新弹窗效果。"
 }
