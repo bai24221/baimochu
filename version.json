@@ -1,8 +1,8 @@
 {
-  "versionCode": 27,
-  "versionName": "2.0.7",
+  "versionCode": 28,
+  "versionName": "2.0.8",
   "size": "317 KB",
   "date": "2026-12-16",
   "url": "http://8.160.113.83:8080/app.apk",
-  "notes": "1. 更新改为应用内直接下载，通知栏完全不再显示\n2. 下载进度只在弹窗内显示\n3. 下载完自动调起安装器\n4. 修复上一版下载报错「Invalid value for visibility」"
+  "notes": "1. 修复切换日期后周次错乱的问题\n2. 现在点日期只切天，周次保持不变\n3. 周次文字与日期始终对应同一周"
 }
