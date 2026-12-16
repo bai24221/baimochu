@@ -72,11 +72,11 @@
 
   <div class="logo"><img src="icon.png" alt="图标"></div>
   <h1>智慧校园签到</h1>
-  <div class="meta">版本 2.1 · 310 KB · Android 7.0+</div>
+  <div class="meta" id="meta">版本 — · — KB · Android 7.0+</div>
   <div class="badge">课表查看 · 自动签到 · 课程提醒</div>
 
   <a class="btn" href="app.apk" download>立即下载 APK</a>
-  <div class="sub">下载后在通知栏点击安装</div>
+  <div class="sub">下载完成后会自动弹出安装界面</div>
 
   <div class="card">
     <h2>安装步骤</h2>
@@ -102,6 +102,18 @@
     仅用于个人学习 · MIT License<br>
     请勿用于代替实际上课
   </footer>
+
+<script>
+fetch('version.json', { cache: 'no-store' })
+  .then(r => r.json())
+  .then(v => {
+    const el = document.getElementById('meta');
+    if (el && v.versionName) {
+      el.textContent = '版本 ' + v.versionName + ' · ' + (v.size || '') + ' · Android 7.0+';
+    }
+  })
+  .catch(() => {});
+</script>
 
 </body>
 </html>
