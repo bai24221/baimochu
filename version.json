@@ -1,8 +1,8 @@
 {
-  "versionCode": 19,
-  "versionName": "2.8",
-  "size": "318 KB",
+  "versionCode": 20,
+  "versionName": "2.9",
+  "size": "317 KB",
   "date": "2026-12-16",
   "url": "http://8.160.113.83:8080/app.apk",
-  "notes": "1. 设置页新增「检查更新」按钮，可手动检查\n2. 更新检查多地址兜底\n3. 下载完自动调起安装\n4. 手动签到按钮"
+  "notes": "1. 新增一键发布脚本\n2. 发版自动递增版本号\n3. 同时同步服务器和 GitHub"
 }
