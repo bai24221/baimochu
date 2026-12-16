@@ -1,8 +1,8 @@
 {
-  "versionCode": 20,
-  "versionName": "2.9",
+  "versionCode": 21,
+  "versionName": "2.0.1",
   "size": "317 KB",
   "date": "2026-12-16",
   "url": "http://8.160.113.83:8080/app.apk",
-  "notes": "1. 新增一键发布脚本\n2. 发版自动递增版本号\n3. 同时同步服务器和 GitHub"
+  "notes": "1. 版本号调整为 2.0.1\n2. 功能与 2.9 相同"
 }
