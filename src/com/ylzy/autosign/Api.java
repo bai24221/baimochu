@@ -1,0 +1,169 @@
+package com.ylzy.autosign;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.security.KeyFactory;
+import java.security.PublicKey;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Base64;
+
+import javax.crypto.Cipher;
+
+/** 平台接口：登录 / 课表 / 签到前信息 / 签到 */
+public class Api {
+    static final String BASE = "https://zhxy.ylzy.edu.cn";
+    static final String BASIC_U = "Basic dS1jbGllbnQ6TktWMWNUMHU3Ukx5bWtVNA==";
+    static final String PUBKEY =
+        "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC/30MzjNPFAjXbcRDqvekLKYS9az9y6elBeNoiCztvU3Qi9918K9TqiHA4hXw59zSsbsVSGOFXJw15RVfWl2a0kiEQ9NVbfrcnWQEQ2ZHtmyL1Nrcv5rDLDHywpssxMY8kL0cSGKLteTK558sv/JwYdDcxQKZf42yvQruR7BLZ7QIDAQAB";
+
+    private String token = "";
+    private String cookie = "";
+
+    /** RSA/ECB/PKCS1Padding 加密（与前端 JSEncrypt 一致） */
+    static String rsa(String plain) throws Exception {
+        byte[] der = Base64.getDecoder().decode(PUBKEY);
+        PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
+        Cipher c = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        c.init(Cipher.ENCRYPT_MODE, key);
+        return Base64.getEncoder().encodeToString(c.doFinal(plain.getBytes("UTF-8")));
+    }
+
+    private static String read(InputStream in) throws Exception {
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = r.readLine()) != null) sb.append(line);
+        r.close();
+        return sb.toString();
+    }
+
+    private HttpURLConnection open(String path, String method) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(BASE + path).openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(20000);
+        c.setRequestProperty("User-Agent",
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+        c.setRequestProperty("Accept", "application/json, text/plain, */*");
+        c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
+        if (token != null && token.length() > 0) {
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            c.setRequestProperty("access_token", token);
+        }
+        if (cookie != null && cookie.length() > 0) c.setRequestProperty("Cookie", cookie);
+        return c;
+    }
+
+    private static String collectCookie(HttpURLConnection c) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; ; i++) {
+            String k = c.getHeaderFieldKey(i), v = c.getHeaderField(i);
+            if (k == null && v == null) break;
+            if ("Set-Cookie".equalsIgnoreCase(k) && v != null) {
+                String pair = v.split(";")[0];
+                if (pair.startsWith("access_token=")) sb.append(pair);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 请求任意绝对地址，不带登录态 */
+    static JSONObject getAbs(String url) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(10000);
+        c.setRequestProperty("User-Agent", "YLZY-Autosign/update-check");
+        c.setRequestProperty("Cache-Control", "no-cache, no-store");
+        c.setRequestProperty("Pragma", "no-cache");
+        c.setUseCaches(false);
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        String body = in == null ? "" : read(in);
+        return new JSONObject(body.isEmpty() ? "{}" : body);
+    }
+
+    JSONObject get(String path) throws Exception {
+        HttpURLConnection c = open(path, "GET");
+        int code = c.getResponseCode();
+        String ck = collectCookie(c);
+        if (ck.length() > 0) cookie = ck;
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        String body = in == null ? "" : read(in);
+        try { return new JSONObject(body); } catch (Exception e) { return new JSONObject().put("status", String.valueOf(code)); }
+    }
+
+    JSONObject postJson(String path, JSONObject data) throws Exception {
+        HttpURLConnection c = open(path, "POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
+        OutputStream os = c.getOutputStream();
+        os.write(data.toString().getBytes("UTF-8"));
+        os.flush(); os.close();
+        int code = c.getResponseCode();
+        String ck = collectCookie(c);
+        if (ck.length() > 0) cookie = ck;
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        String body = in == null ? "" : read(in);
+        try { return new JSONObject(body); } catch (Exception e) { return new JSONObject().put("status", String.valueOf(code)); }
+    }
+
+    /** oauth2 密码登录 */
+    JSONObject login(String user, String pass) throws Exception {
+        HttpURLConnection c = open("/uis/oauth2/token", "POST");
+        c.setRequestProperty("Authorization", BASIC_U);
+        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        c.setDoOutput(true);
+        String form = "grant_type=password"
+            + "&username=" + URLEncoder.encode(user, "UTF-8")
+            + "&password=" + URLEncoder.encode(rsa(pass), "UTF-8")
+            + "&nonceId=&service=uis_student_h5";
+        OutputStream os = c.getOutputStream();
+        os.write(form.getBytes("UTF-8"));
+        os.flush(); os.close();
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        String body = in == null ? "" : read(in);
+        JSONObject jo = new JSONObject(body);
+        JSONObject data = jo.optJSONObject("data");
+        if (data != null) {
+            String t = data.optString("access_token", "");
+            if (t.length() > 0) { token = t; cookie = "access_token=" + t; }
+        }
+        return jo;
+    }
+
+    boolean hasToken() { return token != null && token.length() > 0; }
+
+    // ---------- 业务 ----------
+    JSONObject currentWeek() throws Exception { return get("/dianda/platform/semesterWeek/getCurrent"); }
+
+    JSONObject timetable(String semesterId, int week) throws Exception {
+        return get("/dianda/eas/api/mycoursetable/show?semesterId=" + semesterId + "&week=" + week);
+    }
+
+    JSONObject weekOptions(String semesterId) throws Exception {
+        return get("/dianda/platform/semesterWeek/getOptionsBySemester?semesterId=" + semesterId);
+    }
+
+    JSONObject preInfo(String activityId) throws Exception {
+        return get("/dianda/eas/attendance/student/getCheckInPreInfo?instructActivityId=" + activityId);
+    }
+
+    JSONObject checkIn(String activityId, String title, double lat, double lng) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("id", activityId);
+        body.put("pageTitle", title);
+        body.put("instructActivityId", activityId);
+        body.put("latitude", lat);
+        body.put("longitude", lng);
+        return postJson("/dianda/eas/attendance/student/checkIn", body);
+    }
+}
