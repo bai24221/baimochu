@@ -1,8 +1,8 @@
 {
-  "versionCode": 103,
-  "versionName": "2.6.0",
-  "size": "365 KB",
+  "versionCode": 104,
+  "versionName": "2.7.0",
+  "size": "369 KB",
   "date": "2026-12-17",
   "url": "http://8.160.113.83:8080/app.apk",
-  "notes": "1. 修复包可见性问题：正确识别拼多多/淘宝是否安装\n2. 快递 Tab：身份码一键直达\n3. 服务端 APK 缓存已修复"
+  "notes": "1. 学习通 WebView 完全对齐 PalmZZU 的适配方案\n2. 关闭强制深色，题干不再灰底黑字\n3. 修复 javascript: 链接点击无反应\n4. 登录页只保留手机号登录\n5. 支持 alert/confirm 弹窗和摄像头权限\n6. 支持双指缩放"
 }
