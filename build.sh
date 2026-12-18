@@ -17,21 +17,22 @@ $Q $BT/aapt2 link -o build/base.apk -I $PLAT \
   --java build/gen --min-sdk-version 24 --target-sdk-version 34 --auto-add-overlay
 
 echo "[3/6] 编译 Java"
-javac -source 8 -target 8 -classpath $PLAT -encoding UTF-8 \
+CP="$PLAT:$(ls libs/*.jar 2>/dev/null | tr '\n' ':')"
+javac -source 8 -target 8 -classpath "$CP" -encoding UTF-8 \
   -d build/classes $(find src build/gen -name '*.java') 2>&1 | grep -vE 'bootstrap class path|deprecat|unchecked|Note:' || true
 test -f build/classes/com/ylzy/autosign/MainActivity.class || { echo 'Java 编译失败'; exit 1; }
 
 echo "[4/6] dex"
 java -cp $BT/lib/d8.jar com.android.tools.r8.D8 --lib $PLAT --min-api 24 \
-  --output build/dex $(find build/classes -name '*.class')
+  --output build/dex $(find build/classes -name '*.class') $(ls libs/*.jar 2>/dev/null)
 (cd build/dex && zip -q -u ../base.apk classes.dex)
 
 echo "[5/6] zipalign"
 $Q $BT/zipalign -f 4 build/base.apk build/aligned.apk
 
 echo "[6/6] 签名"
-java -jar $BT/lib/apksigner.jar sign --ks ylzy.keystore --ks-pass pass:ylzy123456 \
-  --key-pass pass:ylzy123456 --out ylzy-autosign.apk build/aligned.apk
+java -jar $BT/lib/apksigner.jar sign --ks huahuikuxie.keystore --ks-pass pass:huahuikuxie \
+  --key-pass pass:huahuikuxie --out ylzy-autosign.apk build/aligned.apk
 
 echo "完成: $(pwd)/ylzy-autosign.apk"
 ls -lh ylzy-autosign.apk
