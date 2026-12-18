@@ -1,8 +1,8 @@
 {
-  "versionCode": 114,
-  "versionName": "2.8.9",
+  "versionCode": 116,
+  "versionName": "2.8.11",
   "size": "633 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 点课程改为原生任务列表（讨论/随堂练习/签到/抢答等，含结束时间）\n2. 任务按类型配色区分\n3. 右上角保留「网页」按钮可切回原版页面"
+  "notes": "1. 课程任务页加「讨论」「作业/考试」两个固定入口，无任务时也显示\n2. 修复测试包版本号未递增导致安装冲突"
 }
