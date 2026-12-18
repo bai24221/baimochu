@@ -35,7 +35,11 @@ public class ApkFileProvider extends ContentProvider {
         if (name == null || name.contains("/") || name.contains("..")) {
             throw new FileNotFoundException("bad name");
         }
-        File f = new File(getContext().getCacheDir(), name);
+        File f = new File(getContext().getExternalFilesDir(
+                android.os.Environment.DIRECTORY_DOWNLOADS), name);
+        if (!f.exists()) {
+            f = new File(getContext().getCacheDir(), name);
+        }
         if (!f.exists()) throw new FileNotFoundException(name);
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
