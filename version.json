@@ -1,8 +1,8 @@
 {
-  "versionCode": 139,
-  "versionName": "2.8.34",
-  "size": "645 KB",
+  "versionCode": 166,
+  "versionName": "2.8.61",
+  "size": "649 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "【重要】智慧校园必须重装一次\n\nApp 换了签名，旧版没法直接升级。\n\n操作：\n1. 卸载手机上的「智慧校园」\n2. 打开 https://bai24221.github.io/baimochu/\n3. 下载安装\n\n注意：卸载会清掉保存的学号密码和学习通登录，\n重装后要重新填一次。\n\n以后就不会再出现这个问题了。"
+  "notes": "1. 新增首页（今日课程、时间轴、作业考试待办、下拉刷新）\n2. 学习通原生课程/任务/作业/考试列表\n3. 作业点进去看详情（内嵌学习通页面）\n4. 快递页：拼多多/淘宝身份码\n5. 新增远程公告功能\n6. 深色模式优化、签名更换"
 }
