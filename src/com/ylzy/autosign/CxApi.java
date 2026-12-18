@@ -1,0 +1,476 @@
+package com.ylzy.autosign;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 学习通接口。
+ *
+ * 登录：POST passport2.chaoxing.com/fanyalogin（密码明文，绕开网页滑块）
+ * 课程：GET  mooc1.chaoxing.com/visit/courses（HTML）
+ * 作业：GET  mooc1.chaoxing.com/mooc-ans/api/workTestPendingNew（JSON）
+ */
+class CxApi {
+
+    private static final String UA =
+            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
+          + "(KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36";
+
+    /** 一条 "name=value" 形式的 Cookie 串 */
+    String cookie = "";
+
+    static class Course {
+        String name = "";
+        String courseId = "";
+        String clazzId = "";
+        String teacher = "";
+        String className = "";
+        String cover = "";
+        boolean hasWork = false;
+        boolean hasExam = false;
+    }
+
+    // ---------------- 登录 ----------------
+
+    boolean login(String phone, String pwd) {
+        try {
+            String form = "fid=-1"
+                    + "&uname=" + URLEncoder.encode(phone, "UTF-8")
+                    + "&password=" + URLEncoder.encode(pwd, "UTF-8")
+                    + "&refer=" + URLEncoder.encode("https://i.chaoxing.com", "UTF-8")
+                    + "&t=true&forbidotherlogin=0";
+
+            HttpURLConnection c = (HttpURLConnection)
+                    new URL("https://passport2.chaoxing.com/fanyalogin").openConnection();
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+
+            OutputStream os = c.getOutputStream();
+            os.write(form.getBytes("UTF-8"));
+            os.flush();
+            os.close();
+
+            InputStream in = c.getInputStream();
+            String body = read(in);
+
+            // 收集 Set-Cookie
+            StringBuilder sb = new StringBuilder();
+            List<String> setCookies = c.getHeaderFields().get("Set-Cookie");
+            if (setCookies != null) {
+                for (String sc : setCookies) {
+                    int semi = sc.indexOf(';');
+                    String kv = semi > 0 ? sc.substring(0, semi) : sc;
+                    if (kv.contains("=")) {
+                        if (sb.length() > 0) sb.append("; ");
+                        sb.append(kv);
+                    }
+                }
+            }
+            if (sb.length() > 0) cookie = sb.toString();
+
+            JSONObject jo = new JSONObject(body);
+            boolean ok = jo.optBoolean("status", false);
+            if (ok && cookie.contains("_uid=")) return true;
+
+            // 有时 status=true 但 cookie 不全，补一次首页请求拿全
+            if (ok) {
+                get("https://i.chaoxing.com/");
+                return cookie.contains("_uid=");
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    boolean loggedIn() {
+        return cookie != null && cookie.contains("_uid=");
+    }
+
+    // ---------------- 课程列表 ----------------
+
+    List<Course> courses() {
+        List<Course> out = new ArrayList<>();
+        try {
+            String html = get("https://mooc1.chaoxing.com/visit/courses");
+            if (html == null || html.isEmpty()) return out;
+
+            String[] blocks = html.split("courseItem");
+            for (int i = 1; i < blocks.length; i++) {
+                String blk = blocks[i];
+                Course co = new Course();
+
+                Matcher mn = Pattern.compile("courseName[^>]*>\\s*([^<]{2,60})").matcher(blk);
+                if (mn.find()) co.name = unescape(mn.group(1)).trim();
+                if (co.name.isEmpty()) continue;
+
+                Matcher mc = Pattern.compile("courseid=(\\d+)").matcher(blk);
+                if (mc.find()) co.courseId = mc.group(1);
+                Matcher mz = Pattern.compile("clazzid=(\\d+)").matcher(blk);
+                if (mz.find()) co.clazzId = mz.group(1);
+                if (co.courseId.isEmpty()) continue;
+
+                Matcher mt = Pattern.compile("teacher[^>]*>\\s*([^<]{1,30})").matcher(blk);
+                if (mt.find()) co.teacher = unescape(mt.group(1)).trim();
+                Matcher mk = Pattern.compile("(\\d{4}班)").matcher(blk);
+                if (mk.find()) co.className = mk.group(1);
+                Matcher mg = Pattern.compile("(https?://[^\"'\\s]+\\.(?:jpg|png|jpeg))").matcher(blk);
+                if (mg.find()) co.cover = mg.group(1);
+
+                out.add(co);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** 查这门课有没有待办作业/考试 */
+    void fillPending(Course co) {
+        try {
+            String json = get("https://mooc1.chaoxing.com/mooc-ans/api/workTestPendingNew?classIds=" + co.clazzId);
+            if (json == null || json.isEmpty()) return;
+            JSONArray arr = new JSONArray(json);
+            if (arr.length() > 0) {
+                JSONObject o = arr.optJSONObject(0);
+                if (o != null) {
+                    co.hasWork = o.optBoolean("hasWorkMsg", false);
+                    co.hasExam = o.optBoolean("hasExamMsg", false);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** 一条课程任务（讨论/随堂练习/签到/抢答…） */
+    static class Task {
+        String id = "";
+        String type = "";
+        String kind = "";
+        String title = "";
+        String end = "";
+    }
+
+    /** 取某门课的任务列表 */
+    List<Task> tasks(Course co) {
+        List<Task> out = new ArrayList<>();
+        try {
+            String url = "https://mobilelearn.chaoxing.com/widget/pcpick/stu/index"
+                    + "?courseId=" + co.courseId + "&jclassId=" + co.clazzId;
+            String html = get(url);
+            if (html == null || html.isEmpty()) return out;
+
+            String[] blocks = html.split("<div class=\"Mct\"");
+            for (int i = 1; i < blocks.length; i++) {
+                String blk = blocks[i];
+                Task t = new Task();
+
+                java.util.regex.Matcher mi = java.util.regex.Pattern
+                        .compile("activeDetail\\((\\d+),\\s*(\\d+)").matcher(blk);
+                if (mi.find()) { t.id = mi.group(1); t.type = mi.group(2); }
+
+                java.util.regex.Matcher mk = java.util.regex.Pattern
+                        .compile("<dd[^>]*>([^<]{1,8})</dd>").matcher(blk);
+                if (mk.find()) t.kind = unescape(mk.group(1)).trim();
+
+                java.util.regex.Matcher mt = java.util.regex.Pattern
+                        .compile("Mct_center[^>]*>\\s*<a[^>]*>([^<]{1,90})</a>",
+                                 java.util.regex.Pattern.DOTALL).matcher(blk);
+                if (mt.find()) t.title = unescape(mt.group(1)).trim();
+
+                java.util.regex.Matcher me = java.util.regex.Pattern
+                        .compile("结束时间[：:]\\s*([0-9\\-: ]{6,20})").matcher(blk);
+                if (me.find()) t.end = me.group(1).trim();
+
+                if (!t.title.isEmpty()) out.add(t);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** 作业项（带深链） */
+    static class WorkItem {
+        String title = "";
+        String status = "";
+        String remain = "";
+        String url = "";
+    }
+
+    /** 解析作业列表页，拿到每道作业的深链 */
+    List<WorkItem> workItems(Course co) {
+        List<WorkItem> out = new ArrayList<>();
+        try {
+            String html = get(workPageUrl(co));
+            if (html == null || html.isEmpty()) return out;
+
+            String[] items = html.split("<li onclick=\"goTask");
+            for (int i = 1; i < items.length; i++) {
+                String seg = items[i];
+                WorkItem w = new WorkItem();
+
+                java.util.regex.Matcher mu = java.util.regex.Pattern
+                        .compile("data=\"([^\"]+)\"").matcher(seg);
+                if (mu.find()) w.url = mu.group(1).replace("&amp;", "&");
+                if (w.url.isEmpty()) continue;
+
+                java.util.regex.Matcher mt = java.util.regex.Pattern
+                        .compile("<p>([^<]{1,80})</p>").matcher(seg);
+                if (mt.find()) w.title = unescape(mt.group(1)).trim();
+                if (w.title.isEmpty()) continue;
+
+                java.util.regex.Matcher ms = java.util.regex.Pattern
+                        .compile("<span>([^<]{1,10})</span>").matcher(seg);
+                if (ms.find()) w.status = unescape(ms.group(1)).trim();
+
+                java.util.regex.Matcher mr = java.util.regex.Pattern
+                        .compile("<span class=\"fr\">([^<]{1,20})</span>").matcher(seg);
+                if (mr.find()) w.remain = unescape(mr.group(1)).trim();
+
+                out.add(w);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** 作业页地址（学习通移动端页面，带剩余时间） */
+    String workPageUrl(Course co) {
+        return "https://mobilelearn.chaoxing.com/task/getStuWorkAndExamSkipUrl"
+                + "?courseId=" + co.courseId + "&classId=" + co.clazzId;
+    }
+
+    /** 考试列表页地址（移动端） */
+    String examPageUrl(Course co) {
+        return "https://mooc1.chaoxing.com/exam-ans/exam/test"
+                + "?classId=" + co.clazzId + "&courseId=" + co.courseId;
+    }
+
+    /** 取某门课的考试列表 */
+    List<Work> exams(Course co) {
+        List<Work> out = new ArrayList<>();
+        try {
+            String page = get("https://mooc1.chaoxing.com/visit/stucoursemiddle"
+                    + "?courseid=" + co.courseId + "&clazzid=" + co.clazzId + "&vc=1");
+            String enc = pick(page, "enc=([a-f0-9]{32})");
+            String cpi = pick(page, "cpi=(\\d+)");
+            String openc = pick(page, "openc=([a-f0-9]{32})");
+            if (enc.isEmpty()) return out;
+
+            String url = "https://mooc1.chaoxing.com/exam-ans/exam/test"
+                    + "?classId=" + co.clazzId
+                    + "&courseId=" + co.courseId
+                    + "&ut=s&enc=" + enc
+                    + (cpi.isEmpty() ? "" : "&cpi=" + cpi)
+                    + (openc.isEmpty() ? "" : "&openc=" + openc);
+            String html = get(url);
+            if (html == null || html.isEmpty()) return out;
+
+            String[] segs = html.split("考试时间");
+            for (int i = 1; i < segs.length; i++) {
+                String seg = segs[i];
+                Work w = new Work();
+
+                // 时间：</span>2026-12-09 08:56 至 2027-01-20 00:00
+                java.util.regex.Matcher mt = java.util.regex.Pattern
+                        .compile("[：:]?\\s*</span>\\s*([0-9]{4}-[0-9]{2}-[0-9]{2}[^<]{0,30})")
+                        .matcher(seg);
+                if (mt.find()) w.deadline = mt.group(1).replace("至", "→").trim();
+
+                // 状态：第一个 <strong>
+                java.util.regex.Matcher ms = java.util.regex.Pattern
+                        .compile("<strong>\\s*([^<]{1,12})").matcher(seg);
+                if (ms.find()) w.status = ms.group(1).replace("\u3000", " ").trim();
+
+                // 标题：上一段里最后一个 title="xxx" 或 >xxx</a>
+                String before = segs[i - 1];
+                java.util.regex.Matcher mn = java.util.regex.Pattern
+                        .compile("title=\"([^\"]{2,60})\"[^>]*>").matcher(before);
+                String lastTitle = "";
+                while (mn.find()) lastTitle = mn.group(1);
+                if (lastTitle.isEmpty()) {
+                    java.util.regex.Matcher ma = java.util.regex.Pattern
+                            .compile(">\\s*([^<>]{2,40})\\s*</a>").matcher(before);
+                    while (ma.find()) lastTitle = ma.group(1);
+                }
+                w.title = unescape(lastTitle).trim();
+                if (w.title.isEmpty() || w.deadline.isEmpty()) continue;   // 空段跳过
+
+                out.add(w);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** 讨论区地址（同样要先从课程页取 enc/cpi/openc） */
+    String discussionUrl(Course co) {
+        try {
+            String page = get("https://mooc1.chaoxing.com/visit/stucoursemiddle"
+                    + "?courseid=" + co.courseId + "&clazzid=" + co.clazzId + "&vc=1");
+            String enc = pick(page, "enc=([a-f0-9]{32})");
+            String cpi = pick(page, "cpi=(\\d+)");
+            String openc = pick(page, "openc=([a-f0-9]{32})");
+            if (enc.isEmpty()) return courseUrl(co);
+            return "https://mooc1.chaoxing.com/mooc-ans/bbscircle/grouptopic"
+                    + "?courseId=" + co.courseId
+                    + "&clazzid=" + co.clazzId
+                    + "&showChooseClazzId=" + co.clazzId
+                    + "&ut=s&enc=" + enc
+                    + (cpi.isEmpty() ? "" : "&cpi=" + cpi)
+                    + (openc.isEmpty() ? "" : "&openc=" + openc);
+        } catch (Exception e) {
+            return courseUrl(co);
+        }
+    }
+
+    /** 任务详情页地址 */
+    String taskUrl(Course co, Task t) {
+        return "https://mobilelearn.chaoxing.com/widget/pcpick/stu/index"
+                + "?courseId=" + co.courseId + "&jclassId=" + co.clazzId;
+    }
+
+    /** 一条作业 */
+    static class Work {
+        String title = "";
+        String deadline = "";
+        String status = "";
+        String url = "";
+    }
+
+    /**
+     * 取某门课的作业列表。
+     * 必须先打开课程页，从里面拿到 enc / cpi / openc 三个动态参数，
+     * 再请求 /work/getAllWork。
+     */
+    List<Work> works(Course co) {
+        List<Work> out = new ArrayList<>();
+        try {
+            // ① 打开课程页（会 302 到带 enc 的地址）
+            String midUrl = "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid="
+                    + co.courseId + "&clazzid=" + co.clazzId + "&vc=1";
+            String page = get(midUrl);
+            if (page == null || page.isEmpty()) return out;
+
+            String enc = pick(page, "enc=([a-f0-9]{32})");
+            String cpi = pick(page, "cpi=(\\d+)");
+            String openc = pick(page, "openc=([a-f0-9]{32})");
+            if (enc.isEmpty()) return out;
+
+            // ② 请求作业列表
+            String url = "https://mooc1.chaoxing.com/work/getAllWork"
+                    + "?classId=" + co.clazzId
+                    + "&courseId=" + co.courseId
+                    + "&isdisplaytable=2&mooc=1&ut=s"
+                    + "&enc=" + enc
+                    + (cpi.isEmpty() ? "" : "&cpi=" + cpi)
+                    + (openc.isEmpty() ? "" : "&openc=" + openc);
+            String html = get(url);
+            if (html == null || html.isEmpty()) return out;
+
+            // ③ 按「截止时间」切块解析
+            //    每块结构：标题 ... 开始时间：xxx 截止时间：xxx 作业状态：xxx
+            String[] segs = html.split("截止时间");
+            for (int i = 1; i < segs.length; i++) {
+                String seg = segs[i];
+                Work w = new Work();
+
+                // 截止时间：截止时间：</span>2026-12-28 23:59
+                java.util.regex.Matcher md = java.util.regex.Pattern
+                        .compile("[：:]?\\s*</span>\\s*([0-9]{4}-[0-9]{2}-[0-9]{2}[^<]{0,10})")
+                        .matcher(seg);
+                if (md.find()) w.deadline = md.group(1).trim();
+
+                // 状态：每段里第一个 <strong>文字</strong>
+                java.util.regex.Matcher ms = java.util.regex.Pattern
+                        .compile("<strong>\\s*([^<]{1,12})").matcher(seg);
+                if (ms.find()) {
+                    w.status = ms.group(1).replace("\u3000", " ").trim();
+                }
+
+                // 标题 + 链接：上一段里最后一个 </a> 前的文字及其 href
+                String before = segs[i - 1];
+                java.util.regex.Matcher mu = java.util.regex.Pattern
+                        .compile("href=\"([^\"]*/work/[^\"]+)\"").matcher(before);
+                String lastUrl = "";
+                while (mu.find()) lastUrl = mu.group(1);
+                if (!lastUrl.isEmpty()) {
+                    String path = lastUrl.replace("&amp;", "&");
+                    if (path.startsWith("/")) {
+                        w.url = "https://mooc1.chaoxing.com" + path;
+                    } else {
+                        w.url = path;
+                    }
+                }
+                java.util.regex.Matcher mt = java.util.regex.Pattern
+                        .compile("([^<>]{2,40})\\s*</a>").matcher(before);
+                String lastTitle = "";
+                while (mt.find()) lastTitle = mt.group(1);
+                w.title = unescape(lastTitle).trim();
+
+                if (!w.title.isEmpty()) out.add(w);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private static String pick(String src, String regex) {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex).matcher(src);
+            if (m.find()) return m.group(1);
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    /** 课程任务页（移动版，显示随堂练习/签到/讨论等活动列表） */
+    String courseUrl(Course co) {
+        return "https://mobilelearn.chaoxing.com/widget/pcpick/stu/index"
+                + "?courseId=" + co.courseId + "&jclassId=" + co.clazzId;
+    }
+
+    // ---------------- HTTP ----------------
+
+    /** 带登录态访问任意地址（签到用） */
+    String getWithCookie(String url) { return get(url); }
+
+    private String get(String url) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            c.setRequestProperty("User-Agent", UA);
+            if (cookie != null && !cookie.isEmpty()) {
+                c.setRequestProperty("Cookie", cookie);
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (in == null) return "";
+            return read(in);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String read(InputStream in) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        in.close();
+        return bo.toString("UTF-8");
+    }
+
+    private static String unescape(String s) {
+        return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ");
+    }
+}
