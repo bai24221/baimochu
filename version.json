@@ -1,8 +1,8 @@
 {
-  "versionCode": 166,
-  "versionName": "2.8.61",
+  "versionCode": 170,
+  "versionName": "2.8.65",
   "size": "649 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 新增首页（今日课程、时间轴、作业考试待办、下拉刷新）\n2. 学习通原生课程/任务/作业/考试列表\n3. 作业点进去看详情（内嵌学习通页面）\n4. 快递页：拼多多/淘宝身份码\n5. 新增远程公告功能\n6. 深色模式优化、签名更换"
+  "notes": "1. 修复首页课表加载失败提示（学校平台 502 时显示友好提示 + 重试）\n2. 学习通作业/考试点击 → 打开学习通 App（逆向确认无深链直达能力）\n3. 修复返回键层级（系统返回不再直接退出 App）\n4. 修复 WebView javascript: 链接被拦截（开始答题等按钮）\n5. 新增远程公告（notice.json）\n6. 课表/作业/学习通课程都加了缓存，切换秒显示"
 }
