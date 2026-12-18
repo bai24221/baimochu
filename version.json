@@ -1,8 +1,8 @@
 {
-  "versionCode": 113,
-  "versionName": "2.8.8",
+  "versionCode": 114,
+  "versionName": "2.8.9",
   "size": "633 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 新增学习通扫一扫：相机实时识别二维码\n2. 扫到签到二维码自动提交签到\n3. 其它学习通二维码用内嵌网页打开"
+  "notes": "1. 点课程改为原生任务列表（讨论/随堂练习/签到/抢答等，含结束时间）\n2. 任务按类型配色区分\n3. 右上角保留「网页」按钮可切回原版页面"
 }
