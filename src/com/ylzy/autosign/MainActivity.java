@@ -2519,9 +2519,24 @@ public class MainActivity extends Activity {
         toast("打不开学习通");
     }
 
-    /** 打开作业/考试：直接内嵌（跳学习通 App 只能到首页，没用） */
+    /** 点作业/考试 → 打开学习通 App */
     private void openInChaoxingApp(String url, String title) {
-        openInWeb(url, title);
+        final String pkg = "com.chaoxing.mobile";
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+        } catch (Exception e) {
+            toast("未安装学习通 App");
+            return;
+        }
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return;
+            }
+        } catch (Exception ignored) {}
+        toast("打不开学习通");
     }
 
     /** 打开讨论区 */
