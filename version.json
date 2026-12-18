@@ -1,8 +1,8 @@
 {
-  "versionCode": 112,
-  "versionName": "2.8.7",
-  "size": "373 KB",
+  "versionCode": 113,
+  "versionName": "2.8.8",
+  "size": "633 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "统一应用显示名称为「智慧校园」，修复更新弹窗和提示里的旧名称"
+  "notes": "1. 新增学习通扫一扫：相机实时识别二维码\n2. 扫到签到二维码自动提交签到\n3. 其它学习通二维码用内嵌网页打开"
 }
