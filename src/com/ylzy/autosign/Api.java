@@ -142,6 +142,39 @@ public class Api {
 
     boolean hasToken() { return token != null && token.length() > 0; }
 
+    /** 从 JWT 里取真实姓名（登录成功后可用） */
+    String realName() {
+        try {
+            if (token == null || token.isEmpty()) return "";
+            String[] parts = token.split("\\.");
+            if (parts.length < 2) return "";
+            String p = parts[1];
+            while (p.length() % 4 != 0) p += "=";
+            // 用 android.util.Base64，兼容 API 24（java.util.Base64 要 26+）
+            byte[] dec = android.util.Base64.decode(p, android.util.Base64.URL_SAFE);
+            JSONObject o = new JSONObject(new String(dec, "UTF-8"));
+            return o.optString("realName", "");
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    /** 调试用：返回解析失败原因 */
+    String realNameDebug() {
+        try {
+            if (token == null || token.isEmpty()) return "token 为空";
+            String[] parts = token.split("\\.");
+            if (parts.length < 2) return "token 段数=" + parts.length;
+            String p = parts[1];
+            while (p.length() % 4 != 0) p += "=";
+            byte[] dec = android.util.Base64.decode(p, android.util.Base64.URL_SAFE);
+            JSONObject o = new JSONObject(new String(dec, "UTF-8"));
+            return "ok:" + o.optString("realName", "(无 realName 字段)");
+        } catch (Throwable e) {
+            return e.getClass().getSimpleName() + ":" + e.getMessage();
+        }
+    }
+
     // ---------- 业务 ----------
     JSONObject currentWeek() throws Exception { return get("/dianda/platform/semesterWeek/getCurrent"); }
 
