@@ -1,8 +1,8 @@
 {
-  "versionCode": 116,
-  "versionName": "2.8.11",
-  "size": "633 KB",
+  "versionCode": 118,
+  "versionName": "2.8.13",
+  "size": "637 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 课程任务页加「讨论」「作业/考试」两个固定入口，无任务时也显示\n2. 修复测试包版本号未递增导致安装冲突"
+  "notes": "1. 修复作业状态不显示（改为解析 strong 标签）\n2. 讨论入口改为打开真实讨论区（动态取 enc/cpi/openc）"
 }
