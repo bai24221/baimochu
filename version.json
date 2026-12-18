@@ -1,8 +1,8 @@
 {
-  "versionCode": 118,
-  "versionName": "2.8.13",
-  "size": "637 KB",
+  "versionCode": 137,
+  "versionName": "2.8.32",
+  "size": "645 KB",
   "date": "2026-12-18",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 修复作业状态不显示（改为解析 strong 标签）\n2. 讨论入口改为打开真实讨论区（动态取 enc/cpi/openc）"
+  "notes": "1. 新增首页（今日课程 + 待办作业/考试 + 下拉刷新）\n2. 作业改用学习通移动端页面（带剩余时间）\n3. 考试独立页面与入口\n4. 扫一扫改为打开学习通\n5. 签名更换为 huahuikuxie\n6. 下拉刷新提示移到右上角"
 }
