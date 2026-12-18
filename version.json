@@ -1,8 +1,8 @@
 {
-  "versionCode": 110,
-  "versionName": "2.8.5",
-  "size": "369 KB",
-  "date": "2026-12-17",
-  "url": "http://8.160.113.83:8080/app.apk",
-  "notes": "1. 修复姓名显示：Base64 改用兼容实现，登录完成后再进课表\n2. 登录失败会提示具体原因"
+  "versionCode": 111,
+  "versionName": "2.8.6",
+  "size": "373 KB",
+  "date": "2026-12-18",
+  "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
+  "notes": "1. 学习通改为原生界面：手机号密码登录 + 原生课程列表\n2. 课程详情页右上角新增「作业」按钮，原生显示作业列表（标题/截止时间/状态）\n3. 接口逆向：fanyalogin 登录、/visit/courses 课程、/work/getAllWork 作业\n4. 更新分发改为 GitHub 优先（自建服务器已下线）"
 }
