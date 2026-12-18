@@ -84,7 +84,7 @@ public class UpdateDialog {
         titles.setPadding(dp(14), 0, 0, 0);
 
         TextView vname = new TextView(act);
-        vname.setText("智慧校园签到 " + info.optString("versionName", ""));
+        vname.setText("智慧校园 " + info.optString("versionName", ""));
         vname.setTextSize(17);
         vname.setTypeface(Typeface.DEFAULT_BOLD);
         vname.setTextColor(TXT);
@@ -219,6 +219,26 @@ public class UpdateDialog {
 
     private void startDownload(LinearLayout progBox, TextView go) {
         if (downloading) { dismiss(); return; }
+
+        // ① 先检查「安装未知应用」权限
+        if (android.os.Build.VERSION.SDK_INT >= 26
+                && !act.getPackageManager().canRequestPackageInstalls()) {
+            new android.app.AlertDialog.Builder(act)
+                    .setTitle("需要安装权限")
+                    .setMessage("请允许「智慧校园」安装应用，否则无法自动更新。\n\n"
+                            + "路径：设置 → 应用 → 智慧校园 → 安装未知应用")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("去设置", (d, w) -> {
+                        try {
+                            act.startActivity(new android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + act.getPackageName())));
+                        } catch (Exception ignored) {}
+                    })
+                    .show();
+            return;
+        }
+
         final String url = info.optString("url", "");
         if (url.isEmpty()) { toast("下载地址为空"); return; }
 
@@ -232,15 +252,25 @@ public class UpdateDialog {
             java.io.FileOutputStream out = null;
             File apk = null;
             try {
+                // 加时间戳 + 禁用缓存，避免拿到上次下载的旧包
+                String bust = url + (url.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
                 java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
-                        new java.net.URL(url).openConnection();
+                        new java.net.URL(bust).openConnection();
+                conn.setUseCaches(false);
+                conn.setDefaultUseCaches(false);
+                conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+                conn.setRequestProperty("Pragma", "no-cache");
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
                 conn.setRequestProperty("User-Agent", "YLZY-Autosign");
                 conn.connect();
                 long total = conn.getContentLength();
 
-                apk = new File(act.getCacheDir(), "update.apk");
+                String verName = info.optString("versionName", "new");
+                File dir = act.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) dir = act.getCacheDir();
+                if (!dir.exists()) dir.mkdirs();
+                apk = new File(dir, "智慧校园-" + verName + ".apk");
                 if (apk.exists() && !apk.delete()) { /* 忽略 */ }
 
                 in = conn.getInputStream();
@@ -289,12 +319,22 @@ public class UpdateDialog {
 
                 final long totalBytes = realSize;
                 final File apkFinal = apk;
+                final String verNew = info.optString("versionName", "");
+                final String verCur = info.optString("currentVersion", "");
                 ui.post(() -> {
                     tvPercent.setText("下载完成");
                     bar.setProgress(100);
                     tvSize.setText(fmt(totalBytes) + " / " + fmt(totalBytes));
-                    tvTip.setText("正在打开安装…");
-                    installFile(apkFinal);
+                    tvTip.setText("安装包已保存：" + apkFinal.getName());
+
+                    new android.app.AlertDialog.Builder(act)
+                            .setTitle("下载完成")
+                            .setMessage((verCur.isEmpty() ? "" : "当前 " + verCur + " → ")
+                                    + verNew + "\n" + fmt(totalBytes) + " · 覆盖安装\n\n"
+                                    + "安装包：" + apkFinal.getName())
+                            .setNegativeButton("稍后", (d, w) -> toast("已保存到 App 下载目录，可稍后手动安装"))
+                            .setPositiveButton("立即安装", (d, w) -> installFile(apkFinal))
+                            .show();
                 });
             } catch (Exception e) {
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
