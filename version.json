@@ -1,8 +1,8 @@
 {
-  "versionCode": 170,
-  "versionName": "2.8.65",
+  "versionCode": 171,
+  "versionName": "2.8.66",
   "size": "649 KB",
-  "date": "2026-12-18",
+  "date": "2026-12-21",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 修复首页课表加载失败提示（学校平台 502 时显示友好提示 + 重试）\n2. 学习通作业/考试点击 → 打开学习通 App（逆向确认无深链直达能力）\n3. 修复返回键层级（系统返回不再直接退出 App）\n4. 修复 WebView javascript: 链接被拦截（开始答题等按钮）\n5. 新增远程公告（notice.json）\n6. 课表/作业/学习通课程都加了缓存，切换秒显示"
+  "notes": "修复首页周次显示：周次更新不再被「今天没有课」提前返回跳过，并单独请求 currentWeek，缓存课表也能刷新周次"
 }
