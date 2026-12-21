@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#ffffff" />
+<title>玉林职院 · 校园导航</title>
+<style>
+  :root{ --bg:#eef2ea; --ink:#1d232c; --muted:#6b7280; --line:#e3e7ec; --brand:#2c6bed; --card:#fff; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#eef2ea}
+  #app{display:flex;flex-direction:column;height:100%;max-width:540px;margin:0 auto;position:relative;overflow:hidden}
+  header{padding:calc(10px + env(safe-area-inset-top)) 12px 8px;background:#fff;border-bottom:1px solid var(--line);z-index:5}
+  .title{font-size:15px;font-weight:600;letter-spacing:.3px;margin:0 0 8px 2px}
+  .search{display:flex;align-items:center;gap:8px;background:#f1f3f6;border-radius:12px;padding:8px 10px}
+  .search input{flex:1;border:0;outline:0;background:transparent;font-size:15px;color:var(--ink)}
+  .search button{border:0;background:transparent;font-size:15px;color:var(--muted);padding:0 2px}
+  .chips{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{border:1px solid var(--line);background:#fff;color:#374151;border-radius:999px;padding:4px 11px;font-size:12px;white-space:nowrap}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  #mapwrap{position:relative;flex:1;min-height:0}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .fab{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;z-index:4}
+  .fab button{width:40px;height:40px;border-radius:12px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:17px;color:#374151}
+  .fab button.on{background:var(--brand);color:#fff}
+  .panel{position:absolute;left:10px;right:10px;bottom:10px;background:var(--card);border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,.16);padding:12px 14px;max-height:52%;overflow:auto;z-index:6}
+  .panel.hidden{display:none}
+  .panel h2{margin:0 0 2px;font-size:16px}
+  .panel .sub{font-size:12px;color:var(--muted);margin:4px 0 0;line-height:1.5}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .btn{flex:1;border:0;border-radius:10px;padding:9px 10px;font-size:14px;background:#eef2f7;color:#1f2937}
+  .btn.primary{background:var(--brand);color:#fff}
+  .btn.ghost{flex:0 0 auto;padding:9px 12px;background:#f3f4f6;color:#4b5563}
+  .list{list-style:none;margin:0;padding:0}
+  .list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid #f0f2f5;font-size:14px}
+  .list li:last-child{border-bottom:0}
+  .list small{color:var(--muted);font-size:12px}
+  .steps{margin:8px 0 0;padding-left:18px;font-size:13px;color:#374151}
+  .steps li{margin:3px 0}
+  .pill{display:inline-block;background:#eef2f7;border-radius:6px;padding:1px 6px;font-size:11px;color:#4b5563;margin-left:6px;vertical-align:2px}
+  .toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(17,24,39,.86);color:#fff;font-size:13px;padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;white-space:nowrap}
+  .toast.show{opacity:1}
+  .locbar{position:absolute;left:10px;top:10px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:11px;color:#4b5563;z-index:4;max-width:62%}
+  .locbar.on{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+  .locbar.err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+  footer{font-size:11px;color:#8a919b;text-align:center;padding:4px 8px calc(6px + env(safe-area-inset-bottom));background:#eef2ea}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">玉林职业技术学院 · 校园导航</div>
+    <div class="search">
+      <input id="q" type="search" placeholder="搜索楼宇 / 食堂 / 体育场…" autocomplete="off" />
+      <button id="q-list" type="button" aria-label="地点列表">☰</button>
+      <button id="q-clear" type="button" aria-label="清空">✕</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+  <div id="mapwrap">
+    <canvas id="map"></canvas>
+    <div class="locbar" id="locbar">定位未开启</div>
+    <div class="fab">
+      <button id="btn-locate" type="button" title="实时定位（跟随 / 停止）">◎</button>
+      <button id="btn-fit" type="button" title="全览">⤢</button>
+      <button id="btn-start" type="button" title="在地图上点选起点">⚑</button>
+    </div>
+    <div class="toast" id="toast"></div>
+    <section class="panel hidden" id="panel"></section>
+  </div>
+  <footer>地图据学校总平面图整理 · 步行按 1.3 m/s 估算</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ==================== 1. 地图数据（来源：ylzy-campus/blueprint.json） ==================== */
+const CAMPUS = {
+  geo: { lat: 22.719135, lng: 110.214288 },     // 蓝图 (0,0) 对应经纬度（按宿舍楼12实测校准）
+  bounds: { x0: -650, x1: 650, y0: -410, y1: 410 }
+};
+
+const CATS = [
+  { id: 'all',   label: '全部' },
+  { id: 'teach', label: '教学' },
+  { id: 'dorm',  label: '宿舍' },
+  { id: 'sport', label: '运动' },
+  { id: 'life',  label: '生活' },
+  { id: 'other', label: '其他' }
+];
+const CAT_LABEL = {};
+CATS.forEach(c => CAT_LABEL[c.id] = c.label);
+const CAT_COLOR = { teach: '#8fb0dd', dorm: '#eab077', sport: '#7dc08e', life: '#d7a1bd', other: '#aab2ba' };
+
+const POIS = [
+  { id:'gate',  name:'南大门（主入口）', short:'南大门', cat:'other', x:50, y:-230, w:50, d:8, kw:'nandamen ndm gate 大门 入口 校门' },
+  { id:'training_1', name:'实训楼①', short:'实训楼1', cat:'teach', x:-530, y:-158, w:150, d:50, kw:'shixunlou sxl 实训楼 教学' },
+  { id:'training_2', name:'实训楼②', short:'实训楼2', cat:'teach', x:-240, y:-158, w:150, d:50, kw:'shixunlou sxl 实训楼 教学' },
+  { id:'training_3', name:'实训楼③', short:'实训楼3', cat:'teach', x:-60,  y:-158, w:150, d:50, kw:'shixunlou sxl 实训楼 教学' },
+  { id:'training_4', name:'实训楼④', short:'实训楼4', cat:'teach', x:290,  y:-128, w:160, d:55, kw:'shixunlou sxl 实训楼 教学' },
+  { id:'coop_center', name:'校企合作中心', short:'校企中心', cat:'life', x:430, y:-183, w:80, d:36, kw:'xiaoqihezuozhongxin xqhz 校企合作' },
+  { id:'canteen', name:'食堂', short:'食堂', cat:'life', x:520, y:-176, w:80, d:60, kw:'shitang st canteen 食堂 餐厅 饭堂' },
+  { id:'canteen_2', name:'二食堂', short:'二食堂', cat:'life', x:-558, y:24, w:70, d:40, kw:'shitang st canteen 食堂 餐厅 饭堂 二食堂' },
+  { id:'drone_field', name:'无人机试飞场', short:'试飞场', cat:'teach', x:-475, y:5, w:46, d:42, kw:'wurenjishifeichang sf 无人机 试飞' },
+  { id:'logistics_field', name:'物流实训场地', short:'物流场地', cat:'teach', x:-385, y:5, w:76, d:40, kw:'wuliushixunchangdi 物流 实训场地' },
+  { id:'teacher_dorm_1', name:'教师宿舍①', short:'教师宿舍1', cat:'dorm', x:-525, y:-36, w:150, d:24, kw:'jiaoshisushe jsss 教师宿舍 教师公寓' },
+  { id:'teacher_dorm_2', name:'教师宿舍②', short:'教师宿舍2', cat:'dorm', x:-525, y:-70, w:150, d:24, kw:'jiaoshisushe jsss 教师宿舍 教师公寓' },
+  { id:'workshop_1', name:'实训厂房①', short:'实训厂房1', cat:'teach', x:-316, y:108, w:60, d:34, kw:'shixunchangfang 实训厂房' },
+  { id:'workshop_2', name:'实训厂房②', short:'实训厂房2', cat:'teach', x:-316, y:63,  w:60, d:34, kw:'shixunchangfang 实训厂房' },
+  { id:'workshop_3', name:'实训厂房③', short:'实训厂房3', cat:'teach', x:-316, y:22,  w:60, d:34, kw:'shixunchangfang 实训厂房' },
+  { id:'engineering_training', name:'工程训练中心', short:'工程训练', cat:'teach', x:-206, y:24, w:60, d:60, kw:'gongchengxunlianzhongxin gcxl 工程训练 实训中心' },
+  { id:'auditorium', name:'礼堂', short:'礼堂', cat:'teach', x:-63, y:68, w:77, d:77, kw:'litang lt 礼堂 演出' },
+  { id:'lecture_1', name:'阶梯教室1-3', short:'阶梯教室1-3', cat:'teach', x:-57, y:133, w:70, d:40, kw:'jietijiaoshi jtjs 阶梯教室 阶梯教室1-3' },
+  { id:'lecture_2', name:'阶梯教室4-6', short:'阶梯教室4-6', cat:'teach', x:223, y:127, w:70, d:40, kw:'jietijiaoshi jtjs 阶梯教室 阶梯教室4-6' },
+  { id:'zonghe', name:'综合楼', short:'综合楼', cat:'teach', x:80, y:138, w:154, d:60, kw:'zonghelou zhl 行政楼 办公楼' },
+  { id:'library', name:'图书馆', short:'图书馆', cat:'teach', x:240, y:61, w:77, d:77, kw:'tushuguan tsg library 自习' },
+  { id:'gymnasium', name:'体育馆', short:'体育馆', cat:'sport', x:234, y:254, w:176, d:99, kw:'tiyuguan tyg gym 篮球 羽毛球' },
+  { id:'grandstand', name:'体育场看台', short:'看台', cat:'sport', x:388, y:298, w:50, d:20, kw:'kantai kt 看台 体育场' },
+  { id:'activity_center', name:'活动中心', short:'活动中心', cat:'life', x:339, y:-81, w:44, d:24, kw:'huodongzhongxin hdzx 学生活动中心 社团' },
+  { id:'field', name:'运动场（400m 跑道）', short:'运动场', cat:'sport', x:492, y:292, w:110, d:180, kw:'yundongchang ydc 跑道 操场 体育场', area:true },
+  { id:'plaza', name:'中心广场', short:'中心广场', cat:'life', x:0, y:-30, w:200, d:110, kw:'guangchang gc 广场', area:true, noTap:true },
+  { id:'dorm_12', name:'兰二（12）', short:'兰二', tag:'12', cat:'dorm', x:339, y:149, w:30, d:42, kw:'lanyuan lanyuan2 laner 兰园 兰二 宿舍12 宿舍楼12' },
+  { id:'dorm_11', name:'兰一（11）', short:'兰一', tag:'11', cat:'dorm', x:339, y:105, w:30, d:42, kw:'lanyuan lanyuan1 lanyi 兰园 兰一 宿舍11 宿舍楼11' },
+  { id:'dorm_10', name:'梅三（10）', short:'梅三', tag:'10', cat:'dorm', x:339, y:57, w:30, d:42, kw:'meiyuan meiyuan3 meisan 梅园 梅三 宿舍10 宿舍楼10' },
+  { id:'dorm_9', name:'梅二（9）', short:'梅二', tag:'9', cat:'dorm', x:339, y:13, w:30, d:42, kw:'meiyuan meiyuan2 meier 梅园 梅二 宿舍9 宿舍楼9' },
+  { id:'dorm_8', name:'梅一（8）', short:'梅一', tag:'8', cat:'dorm', x:339, y:-31, w:30, d:42, kw:'meiyuan meiyuan1 meiyi 梅园 梅一 宿舍8 宿舍楼8' },
+  { id:'dorm_1', name:'竹三（1）', short:'竹三', tag:'1', cat:'dorm', x:509, y:144, w:30, d:44, kw:'zhuyuan zhuyuan3 zhusan 竹园 竹三 宿舍1 宿舍楼1' },
+  { id:'dorm_2', name:'竹二（2）', short:'竹二', tag:'2', cat:'dorm', x:509, y:85, w:30, d:44, kw:'zhuyuan zhuyuan2 zhuer 竹园 竹二 宿舍2 宿舍楼2' },
+  { id:'dorm_3', name:'竹一（3）', short:'竹一', tag:'3', cat:'dorm', x:509, y:41, w:30, d:44, kw:'zhuyuan zhuyuan1 zhuyi 竹园 竹一 宿舍3 宿舍楼3' },
+  { id:'dorm_4', name:'菊三（4）', short:'菊三', tag:'4', cat:'dorm', x:509, y:-6, w:30, d:44, kw:'juyuan juyuan3 jiusan 菊园 菊三 宿舍4 宿舍楼4' },
+  { id:'dorm_5', name:'菊二（5）', short:'菊二', tag:'5', cat:'dorm', x:509, y:-42, w:30, d:44, kw:'juyuan juyuan2 jiuer 菊园 菊二 宿舍5 宿舍楼5' },
+  { id:'dorm_6', name:'菊一（6）', short:'菊一', tag:'6', cat:'dorm', x:509, y:-91, w:30, d:44, kw:'juyuan juyuan1 jiuyi 菊园 菊一 宿舍6 宿舍楼6' }
+];
+
+const POI = {};
+POIS.forEach(p => POI[p.id] = p);
+try {
+  const saved = JSON.parse(localStorage.getItem('ylzy_navi_geo') || 'null');
+  if (saved && typeof saved.lat === 'number' && typeof saved.lng === 'number') CAMPUS.geo = saved;
+} catch (e) {}
+
+/* 步行路网（轴对齐线段，单位：米） */
+const ROADS = [
+  [50,-224, 50,-220],
+  [-620,-220, 35,-220],
+  [65,-220, 600,-220],      // 南大门缺口（30 m）
+  [-620,-220, -620,300],
+  [-440,-220, -440,300],
+  [-150,-220, -150,300],
+  [50,-220, 50,100],
+  [170,-220, 170,195],
+  [380,-220, 380,195],
+  [585,-220, 585,-140],
+  [585,-120, 585,380],     // 东侧门缺口（20 m）
+  [-620,195, 585,195],
+  [-620,-105, 170,-105],
+  [0,-105, 0,-85],
+  [-100,25, 100,25],
+  [170,61, 201,61],
+  [-150,68, -101,68],
+  [492,195, 492,210],
+  [547,292, 585,292]
+];
+
+/* ==================== 2. 路网与寻路核心（纯函数，可独立测试） ==================== */
+/* ROAD_CORE:BEGIN */
+function keyOf(x, y) { return Math.round(x * 100) / 100 + ',' + Math.round(y * 100) / 100; }
+function within(v, a, b) { return v >= a - 1e-9 && v <= b + 1e-9; }
+function pointOnSeg(s, x, y) {
+  const [x1,y1,x2,y2] = s;
+  if (Math.abs(y1 - y2) < 1e-9) return Math.abs(y - y1) < 1e-9 && within(x, Math.min(x1,x2), Math.max(x1,x2));
+  if (Math.abs(x1 - x2) < 1e-9) return Math.abs(x - x1) < 1e-9 && within(y, Math.min(y1,y2), Math.max(y1,y2));
+  return false;
+}
+function projectOnSeg(s, p) {
+  const [x1,y1,x2,y2] = s;
+  const dx = x2 - x1, dy = y2 - y1, L = dx*dx + dy*dy;
+  let t = L ? ((p[0]-x1)*dx + (p[1]-y1)*dy) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  return [x1 + t*dx, y1 + t*dy];
+}
+function nearestOnSegments(segs, p) {
+  let best = null;
+  for (let i = 0; i < segs.length; i++) {
+    const q = projectOnSeg(segs[i], p);
+    const d = Math.hypot(q[0]-p[0], q[1]-p[1]);
+    if (!best || d < best.d) best = { q, d, i };
+  }
+  return best;
+}
+function buildGraph(segs) {
+  const pts = new Map();
+  const add = (x, y) => { const k = keyOf(x, y); if (!pts.has(k)) pts.set(k, [x, y]); return k; };
+  segs.forEach(s => { add(s[0], s[1]); add(s[2], s[3]); });
+  for (let i = 0; i < segs.length; i++) {
+    const a = segs[i], ah = Math.abs(a[1]-a[3]) < 1e-9;
+    for (let j = i + 1; j < segs.length; j++) {
+      const b = segs[j], bh = Math.abs(b[1]-b[3]) < 1e-9;
+      if (ah === bh) continue;
+      const h = ah ? a : b, v = ah ? b : a;
+      const x = v[0], y = h[1];
+      if (within(x, Math.min(h[0],h[2]), Math.max(h[0],h[2])) &&
+          within(y, Math.min(v[1],v[3]), Math.max(v[1],v[3]))) add(x, y);
+    }
+  }
+  const segIndexPts = segs.map(() => new Set());
+  for (const [k, [x, y]] of pts) {
+    segs.forEach((s, i) => { if (pointOnSeg(s, x, y)) segIndexPts[i].add(k); });
+  }
+  const adj = new Map();
+  const link = (k1, k2) => {
+    const A = pts.get(k1), B = pts.get(k2);
+    const d = Math.hypot(B[0]-A[0], B[1]-A[1]);
+    if (d <= 0) return;
+    if (!adj.has(k1)) adj.set(k1, []);
+    if (!adj.has(k2)) adj.set(k2, []);
+    adj.get(k1).push([k2, d]);
+    adj.get(k2).push([k1, d]);
+  };
+  segs.forEach((s, i) => {
+    const isH = Math.abs(s[1]-s[3]) < 1e-9;
+    const arr = [...segIndexPts[i]].sort((ka, kb) => {
+      const A = pts.get(ka), B = pts.get(kb);
+      return isH ? A[0]-B[0] : A[1]-B[1];
+    });
+    for (let t = 1; t < arr.length; t++) link(arr[t-1], arr[t]);
+  });
+  return { segs, pts, adj, segIndexPts };
+}
+function ensureNode(g, q) {
+  const k = keyOf(q[0], q[1]);
+  if (g.pts.has(k) && g.adj.has(k)) return k;
+  g.pts.set(k, [q[0], q[1]]);
+  g.adj.set(k, []);
+  g.segs.forEach((s, i) => {
+    if (!pointOnSeg(s, q[0], q[1])) return;
+    g.segIndexPts[i].add(k);
+    const isH = Math.abs(s[1]-s[3]) < 1e-9;
+    const arr = [...g.segIndexPts[i]].sort((ka, kb) => {
+      const A = g.pts.get(ka), B = g.pts.get(kb);
+      return isH ? A[0]-B[0] : A[1]-B[1];
+    });
+    const idx = arr.indexOf(k);
+    for (const nb of [arr[idx-1], arr[idx+1]]) {
+      if (!nb) continue;
+      const A = g.pts.get(k), B = g.pts.get(nb);
+      const w = Math.hypot(B[0]-A[0], B[1]-A[1]);
+      if (w <= 0) continue;
+      g.adj.get(k).push([nb, w]);
+      g.adj.get(nb).push([k, w]);
+    }
+  });
+  return k;
+}
+function dijkstra(adj, startKey, endKey) {
+  if (startKey === endKey) return [startKey];
+  const dist = new Map([[startKey, 0]]);
+  const prev = new Map();
+  const done = new Set();
+  const open = [startKey];
+  while (open.length) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (dist.get(open[i]) < dist.get(open[bi])) bi = i;
+    const k = open.splice(bi, 1)[0];
+    if (done.has(k)) continue;
+    done.add(k);
+    if (k === endKey) break;
+    for (const [k2, w] of (adj.get(k) || [])) {
+      const nd = dist.get(k) + w;
+      if (!dist.has(k2) || nd < dist.get(k2)) { dist.set(k2, nd); prev.set(k2, k); open.push(k2); }
+    }
+  }
+  if (!dist.has(endKey)) return null;
+  const path = [];
+  let cur = endKey;
+  while (cur !== startKey) { path.push(cur); cur = prev.get(cur); if (cur === undefined) return null; }
+  path.push(startKey);
+  path.reverse();
+  return path;
+}
+function planRoute(segs, A, B) {
+  const g = buildGraph(segs);
+  const sa = nearestOnSegments(segs, A);
+  const sb = nearestOnSegments(segs, B);
+  const ka = ensureNode(g, sa.q);
+  const kb = ensureNode(g, sb.q);
+  const keys = dijkstra(g.adj, ka, kb);
+  if (!keys) return null;
+  const points = [[A[0], A[1]]];
+  for (const k of keys) { const p = g.pts.get(k); points.push([p[0], p[1]]); }
+  points.push([B[0], B[1]]);
+  const ded = [];
+  for (const p of points) {
+    const last = ded[ded.length - 1];
+    if (!last || Math.hypot(p[0]-last[0], p[1]-last[1]) > 0.5) ded.push(p);
+  }
+  let length = 0;
+  for (let i = 1; i < ded.length; i++) length += Math.hypot(ded[i][0]-ded[i-1][0], ded[i][1]-ded[i-1][1]);
+  return { points: ded, length };
+}
+/* ROAD_CORE:END */
+
+/* ==================== 3. 坐标换算 ==================== */
+const M_LAT = 110540;
+const M_LNG = 111320 * Math.cos(22.7198 * Math.PI / 180);
+function geoToWorld(lat, lng) {
+  return { x: (lng - CAMPUS.geo.lng) * M_LNG, y: (lat - CAMPUS.geo.lat) * M_LAT };
+}
+
+/* ==================== 4. 视图 / 画布 ==================== */
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+const panel = document.getElementById('panel');
+const toastEl = document.getElementById('toast');
+const input = document.getElementById('q');
+let W = 0, H = 0, DPR = 1;
+const view = { cx: 0, cy: 0, scale: 0.3 };
+const state = {
+  filter: 'all', query: '', selectedId: null,
+  start: null, destId: null, user: null, route: null, pickStart: false, follow: false
+};
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function w2s(x, y) { return [ (x - view.cx) * view.scale + W/2, (view.cy - y) * view.scale + H/2 ]; }
+function s2w(sx, sy) { return [ (sx - W/2)/view.scale + view.cx, view.cy - (sy - H/2)/view.scale ]; }
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = r.width; H = r.height;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  draw();
+}
+function fitView() {
+  const b = CAMPUS.bounds;
+  view.scale = Math.min(W/(b.x1-b.x0), H/(b.y1-b.y0)) * 0.96;
+  view.cx = (b.x0+b.x1)/2; view.cy = (b.y0+b.y1)/2;
+  if (state.follow) setFollow(false);
+  draw();
+}
+function resetView() {
+  view.scale = Math.max(W / 430, 0.8);
+  view.cx = 20; view.cy = 60;
+  draw();
+}
+function zoomAt(mx, my, k) {
+  const w = s2w(mx, my);
+  view.scale = clamp(view.scale * k, 0.18, 3.2);
+  view.cx = w[0] - (mx - W/2) / view.scale;
+  view.cy = w[1] + (my - H/2) / view.scale;
+  draw();
+}
+
+/* ---------- 绘制 ---------- */
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) { ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w/2, h/2))); }
+  else { ctx.rect(x, y, w, h); }
+}
+function wrRect(cx, cy, w, d) {
+  const [sx1, sy1] = w2s(cx - w/2, cy + d/2);
+  const [sx2, sy2] = w2s(cx + w/2, cy - d/2);
+  return [ Math.min(sx1,sx2), Math.min(sy1,sy2), Math.abs(sx2-sx1), Math.abs(sy2-sy1) ];
+}
+function drawPlaza() {
+  const [x,y,w,h] = wrRect(0,-30,200,110);
+  roundRect(x,y,w,h,10*view.scale);
+  ctx.fillStyle = '#d8e0e6'; ctx.fill();
+  ctx.strokeStyle = 'rgba(120,140,160,.35)'; ctx.lineWidth = 1; ctx.stroke();
+}
+function drawTrack() {
+  const [x,y,w,h] = wrRect(492,292,110,180);
+  roundRect(x,y,w,h,Math.min(w,h)*0.48);
+  ctx.fillStyle = '#dd9a7e'; ctx.fill();
+  const [x2,y2,w2,h2] = wrRect(492,292,70,140);
+  roundRect(x2,y2,w2,h2,Math.min(w2,h2)*0.48);
+  ctx.fillStyle = '#8dc78f'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.stroke();
+}
+function drawRoads() {
+  const segs = ROADS;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#d6dde4'; ctx.lineWidth = Math.max(3, 16*view.scale);
+  ctx.beginPath();
+  for (const s of segs) {
+    const a = w2s(s[0], s[1]), b = w2s(s[2], s[3]);
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, 12*view.scale);
+  ctx.beginPath();
+  for (const s of segs) {
+    const a = w2s(s[0], s[1]), b = w2s(s[2], s[3]);
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+  }
+  ctx.stroke();
+}
+function drawBuildings() {
+  for (const b of POIS) {
+    if (b.area) continue;
+    const [x,y,w,h] = wrRect(b.x, b.y, b.w, b.d);
+    if (x > W+50 || y > H+50 || x+w < -50 || y+h < -50) continue;
+    roundRect(x, y, w, h, Math.min(6, w/2, h/2));
+    ctx.fillStyle = CAT_COLOR[b.cat] || '#aab2ba';
+    ctx.fill();
+    const sel = b.id === state.selectedId;
+    ctx.strokeStyle = sel ? '#1d4ed8' : 'rgba(17,24,39,.25)';
+    ctx.lineWidth = sel ? 2.4 : 1;
+    ctx.stroke();
+    if (sel) {
+      ctx.strokeStyle = 'rgba(37,99,235,.25)'; ctx.lineWidth = 7; ctx.stroke();
+    }
+  }
+}
+function drawLabelText(text, cx, cy, fs, sel) {
+  ctx.font = '600 ' + fs + 'px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.lineWidth = 3.2; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+  ctx.strokeText(text, cx, cy);
+  ctx.fillStyle = sel ? '#123fbf' : (fs >= 10 ? '#1f2937' : '#374151');
+  ctx.fillText(text, cx, cy);
+}
+function drawLabels() {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const list = [];
+  for (const b of POIS) {
+    const bw = b.w * view.scale, bh = b.d * view.scale;
+    const sel = b.id === state.selectedId;
+    if (!sel && bw < 20) continue;
+    const [cx, cy] = w2s(b.x, b.y);
+    if (cx < -80 || cx > W + 80 || cy < -40 || cy > H + 40) continue;
+    if (b.tag) {
+      const fs = bw >= 46 ? 11 : (bw >= 30 ? 10 : 9);
+      const t1 = b.short, t2 = '(' + b.tag + ')';
+      ctx.font = '600 ' + fs + 'px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const tw = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width);
+      if (!sel && tw > bw + 4) continue;
+      const gap = fs + 1;
+      drawLabelText(t1, cx, cy - gap/2, fs, sel);
+      drawLabelText(t2, cx, cy + gap/2, fs - 1, sel);
+      list.push({ id: b.id, text: b.name, x: cx - tw/2 - 4, y: cy - gap, w: tw + 8, h: gap*2 + 2, sel: sel });
+      continue;
+    }
+    const fs = bw >= 60 ? 11 : (bw >= 34 ? 10 : 9);
+    const text = b.short || b.name;
+    ctx.font = '600 ' + fs + 'px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    const tw = ctx.measureText(text).width;
+    if (!sel && tw > bw + 2) continue;
+    list.push({ id: b.id, text: text, x: cx - tw/2 - 4, y: cy - (fs+4)/2, w: tw + 8, h: fs + 4, sel: sel });
+    drawLabelText(text, cx, cy, fs, sel);
+  }
+  state.lastLabels = list;
+}
+function drawRoute() {
+  if (!state.route) return;
+  const pts = state.route.points.map(p => w2s(p[0], p[1]));
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.strokeStyle = 'rgba(37,99,235,.28)'; ctx.lineWidth = 9; ctx.stroke();
+  ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 4.5; ctx.stroke();
+}
+function drawPin(x, y, text, color) {
+  const [sx, sy] = w2s(x, y);
+  ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI*2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '600 11px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, sx, sy + 0.5);
+}
+function drawMarkers() {
+  if (state.start) drawPin(state.start.x, state.start.y, '起', '#10b981');
+  if (state.destId) { const d = POI[state.destId]; if (d) drawPin(d.x, d.y, '终', '#ef4444'); }
+  if (state.user) {
+    const [ux, uy] = w2s(state.user.x, state.user.y);
+    const r = Math.max(8, (state.user.acc || 20) * view.scale);
+    ctx.beginPath(); ctx.arc(ux, uy, r, 0, Math.PI*2); ctx.fillStyle = 'rgba(37,99,235,.14)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(ux, uy, 6, 0, Math.PI*2); ctx.fillStyle = '#2563eb'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '600 10px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    ctx.strokeText('我的位置', ux, uy + 15);
+    ctx.fillStyle = '#1d4ed8'; ctx.fillText('我的位置', ux, uy + 15);
+  }
+}
+function draw() {
+  if (!W) return;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#eef3ea'; ctx.fillRect(0, 0, W, H);
+  drawPlaza(); drawTrack(); drawRoads(); drawBuildings();
+  drawRoute(); drawLabels(); drawMarkers();
+}
+
+/* ==================== 5. 交互 ==================== */
+const pointers = new Map();
+let pinch = null;
+canvas.addEventListener('pointerdown', e => {
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: Date.now(), moved: false });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const mid = { x: (a.x+b.x)/2 - canvas.getBoundingClientRect().left, y: (a.y+b.y)/2 - canvas.getBoundingClientRect().top };
+    pinch = { d: Math.hypot(a.x-b.x, a.y-b.y), s: view.scale, anchor: s2w(mid.x, mid.y) };
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (Math.abs(e.clientX - p.x0) > 5 || Math.abs(e.clientY - p.y0) > 5) p.moved = true;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 1 && !pinch) {
+    view.cx -= dx / view.scale; view.cy += dy / view.scale;
+    if (state.follow) setFollow(false);
+    draw();
+  } else if (pointers.size === 2 && pinch) {
+    const rect = canvas.getBoundingClientRect();
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x-b.x, a.y-b.y);
+    const mx = (a.x+b.x)/2 - rect.left, my = (a.y+b.y)/2 - rect.top;
+    view.scale = clamp(pinch.s * (d / (pinch.d || 1)), 0.18, 3.2);
+    view.cx = pinch.anchor[0] - (mx - W/2) / view.scale;
+    view.cy = pinch.anchor[1] + (my - H/2) / view.scale;
+    draw();
+  }
+});
+function endPointer(e) {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (!p.moved && Date.now() - p.t < 500) handleTap(e.clientX, e.clientY);
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+
+function hitTest(wx, wy) {
+  let best = null;
+  for (const b of POIS) {
+    if (b.noTap) continue;
+    if (Math.abs(wx - b.x) <= b.w/2 + 6 && Math.abs(wy - b.y) <= b.d/2 + 6) {
+      const area = b.w * b.d;
+      if (!best || area < best.area) best = { id: b.id, area };
+    }
+  }
+  return best;
+}
+function handleTap(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const [wx, wy] = s2w(clientX - rect.left, clientY - rect.top);
+  if (state.pickStart) {
+    state.pickStart = false;
+    document.getElementById('btn-start').classList.remove('on');
+    state.start = { x: wx, y: wy, label: '地图选点' };
+    if (state.destId) computeRoute();
+    refreshPanel();
+    draw();
+    toast('起点已设置');
+    return;
+  }
+  const hit = hitTest(wx, wy);
+  if (hit) { selectPlace(hit.id); return; }
+  state.selectedId = null; state.destId = null; state.route = null;
+  refreshPanel(); draw();
+}
+
+/* ==================== 6. 面板 / 搜索 ==================== */
+let toastTimer = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+function catLabel(c) { return CAT_LABEL[c] || c; }
+function searchItems() {
+  const qv = (state.query || '').toLowerCase();
+  return POIS.filter(b => {
+    if (state.filter !== 'all' && b.cat !== state.filter) return false;
+    if (!qv) return true;
+    return (b.name + ' ' + (b.short || '') + ' ' + (b.kw || '')).toLowerCase().includes(qv);
+  });
+}
+function refreshPanel() {
+  if (state.selectedId) { showPlace(state.selectedId); return; }
+  if (state.query || state.filter !== 'all') { showList(); return; }
+  panel.classList.add('hidden');
+}
+function showIdle() {
+  panel.innerHTML = '<h2>玉林职业技术学院</h2><p class="sub">点地图上的楼宇，或在上方搜索。右上角 ⚑ 可以在地图上点选起点，◎ 获取我的位置。</p>';
+}
+function showList() {
+  const items = searchItems();
+  panel.classList.remove('hidden');
+  if (!items.length) { panel.innerHTML = '<p class="sub">没有匹配的地点</p>'; return; }
+  const from = state.start || state.user;
+  const html = items.map(b => {
+    const d = from ? Math.round(Math.hypot(b.x - from.x, b.y - from.y)) : null;
+    return '<li data-id="' + b.id + '"><span>' + b.name + '<small> · ' + catLabel(b.cat) + '</small></span>' +
+           '<small>' + (d != null ? d + ' m' : '') + '</small></li>';
+  }).join('');
+  panel.innerHTML = '<ul class="list">' + html + '</ul>';
+}
+function showPlace(id) {
+  const b = POI[id];
+  panel.classList.remove('hidden');
+  const start = state.start || (state.user ? { x: state.user.x, y: state.user.y, label: '我的位置' } : null);
+  let html = '<h2>' + b.name + '<span class="pill">' + catLabel(b.cat) + '</span></h2>';
+  if (state.route) {
+    const mins = Math.max(1, Math.ceil(state.route.length / 78));
+    html += '<p class="sub">全程 ' + Math.round(state.route.length) + ' 米 · 步行约 ' + mins + ' 分钟 · 从「' + (state.start ? state.start.label : '起点') + '」出发</p>';
+  } else if (start) {
+    html += '<p class="sub">起点：' + start.label + '（点「导航到这里」算路线）</p>';
+  } else {
+    html += '<p class="sub">还没设起点，点「导航到这里」会按南大门起算。</p>';
+  }
+  html += '<div class="row"><button class="btn primary" data-act="go">导航到这里</button>' +
+          '<button class="btn ghost" data-act="start">设为起点</button>' +
+          (state.user ? '<button class="btn ghost" data-act="here">我在这</button>' : '') +
+          '<button class="btn ghost" data-act="close">✕</button></div>';
+  if (state.route && state.route.steps) {
+    html += '<ol class="steps">' + state.route.steps.map(s => '<li>' + s + '</li>').join('') + '</ol>';
+  }
+  panel.innerHTML = html;
+}
+function calibrateTo(id) {
+  const b = POI[id];
+  if (!b) return;
+  if (!state.user || typeof state.user.lat !== 'number') { toast('先点 ◎ 获取到当前位置再校准'); return; }
+  CAMPUS.geo = { lat: state.user.lat - b.y / M_LAT, lng: state.user.lng - b.x / M_LNG };
+  try { localStorage.setItem('ylzy_navi_geo', JSON.stringify(CAMPUS.geo)); } catch (e) {}
+  const p = geoToWorld(state.user.lat, state.user.lng);
+  state.user.x = p.x; state.user.y = p.y;
+  if (state.start && state.start.label === '我的位置') state.start = { x: p.x, y: p.y, label: '我的位置' };
+  if (state.destId) computeRoute();
+  refreshPanel(); draw();
+  toast('定位已校准：当前位置 = ' + b.name);
+}
+function selectPlace(id) {
+  state.selectedId = id; state.destId = id;
+  if (state.start) computeRoute(); else state.route = null;
+  refreshPanel(); draw();
+}
+function computeRoute() {
+  const dest = POI[state.destId]; if (!dest) return;
+  if (!state.start) {
+    state.start = state.user ? { x: state.user.x, y: state.user.y, label: '我的位置' }
+                             : { x: POI.gate.x, y: POI.gate.y, label: '南大门' };
+  }
+  const r = planRoute(ROADS, [state.start.x, state.start.y], [dest.x, dest.y]);
+  if (!r) { toast('没找到步行路线'); return; }
+  r.steps = buildSteps(r.points, dest.short || dest.name);
+  state.route = r;
+  draw();
+}
+function dirName(dx, dy) {
+  if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? '东' : '西';
+  return dy > 0 ? '北' : '南';
+}
+function buildSteps(points, destName) {
+  const pts = [];
+  for (const p of points) {
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(p[0]-last[0], p[1]-last[1]) > 0.5) pts.push(p);
+  }
+  if (pts.length < 2) return ['到达 ' + destName];
+  const simple = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i-1], b = pts[i], c = pts[i+1];
+    const cross = (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]);
+    const dot = (b[0]-a[0])*(c[0]-b[0]) + (b[1]-a[1])*(c[1]-b[1]);
+    if (Math.abs(cross) < 1e-6 && dot > 0) continue;
+    simple.push(b);
+  }
+  simple.push(pts[pts.length-1]);
+  const steps = [];
+  let lastDir = null;
+  for (let i = 1; i < simple.length; i++) {
+    const dx = simple[i][0]-simple[i-1][0], dy = simple[i][1]-simple[i-1][1];
+    const d = Math.hypot(dx, dy);
+    const dir = dirName(dx, dy);
+    if (dir === lastDir) { steps[steps.length-1].d += d; continue; }
+    let prefix = '';
+    if (lastDir) prefix = turnWord(lastDir, dir) + '后';
+    steps.push({ prefix, dir, d });
+    lastDir = dir;
+  }
+  return steps.map((s, i) => s.prefix + '向' + s.dir + '走 ' + Math.round(s.d) + ' 米').concat(['到达 ' + destName]);
+}
+function turnWord(from, to) {
+  const order = ['北','东','南','西'];
+  const a = order.indexOf(from), b = order.indexOf(to);
+  if (a < 0 || b < 0) return '';
+  const diff = (b - a + 4) % 4;
+  return diff === 1 ? '右转' : diff === 3 ? '左转' : '掉头';
+}
+
+/* 面板按钮 */
+panel.addEventListener('click', e => {
+  const actEl = e.target.closest('[data-act]');
+  if (actEl) {
+    const act = actEl.dataset.act;
+    if (act === 'go') {
+      computeRoute(); refreshPanel(); draw();
+      if (state.route) toast('路线已算出');
+    } else if (act === 'start') {
+      const b = POI[state.selectedId];
+      if (b) {
+        state.start = { x: b.x, y: b.y, label: b.name };
+        if (state.destId && state.destId !== b.id) computeRoute();
+        else state.route = null;
+        refreshPanel(); draw(); toast('起点已设为 ' + b.name);
+      }
+    } else if (act === 'here') {
+      calibrateTo(state.selectedId);
+    } else if (act === 'close') {
+      state.selectedId = null; state.destId = null; state.route = null;
+      refreshPanel(); draw();
+    }
+    return;
+  }
+  const li = e.target.closest('li[data-id]');
+  if (li) selectPlace(li.dataset.id);
+});
+
+/* 搜索 / 标签 */
+input.addEventListener('input', () => { state.query = input.value.trim(); refreshPanel(); draw(); });
+input.addEventListener('focus', () => { if (!state.selectedId) showList(); });
+document.getElementById('q-list').addEventListener('click', () => { state.selectedId = null; state.destId = null; state.route = null; showList(); draw(); });
+document.getElementById('q-clear').addEventListener('click', () => {
+  input.value = ''; state.query = ''; refreshPanel(); draw();
+});
+(function renderChips() {
+  const box = document.getElementById('chips');
+  box.innerHTML = CATS.map(c => '<button class="chip' + (c.id === 'all' ? ' on' : '') + '" data-cat="' + c.id + '">' + c.label + '</button>').join('');
+  box.addEventListener('click', e => {
+    const c = e.target.closest('[data-cat]'); if (!c) return;
+    state.filter = c.dataset.cat;
+    box.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.cat === state.filter));
+    refreshPanel(); draw();
+  });
+})();
+
+/* 按钮 */
+document.getElementById('btn-fit').addEventListener('click', fitView);
+document.getElementById('btn-start').addEventListener('click', () => {
+  state.pickStart = !state.pickStart;
+  document.getElementById('btn-start').classList.toggle('on', state.pickStart);
+  toast(state.pickStart ? '点地图设置起点' : '已取消');
+});
+let watchId = null;
+function setLocStatus(text, cls) {
+  const el = document.getElementById('locbar');
+  el.textContent = text;
+  el.classList.remove('on', 'err');
+  if (cls) el.classList.add(cls);
+}
+function setFollow(v) {
+  state.follow = v;
+  document.getElementById('btn-locate').classList.toggle('on', v);
+}
+function startWatch() {
+  if (!navigator.geolocation) { setLocStatus('此浏览器不支持定位', 'err'); toast('这个浏览器不支持定位'); return; }
+  if (watchId !== null) return;
+  setLocStatus('定位中…');
+  try {
+    watchId = navigator.geolocation.watchPosition(onPosition, onPosError,
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 });
+  } catch (e) { setLocStatus('定位启动失败', 'err'); }
+}
+function onPosition(pos) {
+  const c = pos.coords;
+  const p = geoToWorld(c.latitude, c.longitude);
+  const first = !state.user;
+  state.user = { x: p.x, y: p.y, acc: c.accuracy || 0, lat: c.latitude, lng: c.longitude, heading: c.heading, ts: Date.now() };
+  const outside = p.x < -680 || p.x > 680 || p.y < -440 || p.y > 440;
+  setLocStatus('实时定位 ±' + Math.round(c.accuracy || 0) + ' m' + (outside ? ' · 校区外' : ''), 'on');
+  if (state.start && state.start.label === '我的位置') state.start = { x: p.x, y: p.y, label: '我的位置' };
+  if (state.follow) {
+    view.cx = p.x; view.cy = p.y;
+    if (first) view.scale = Math.max(view.scale, 0.9);
+  }
+  if (state.destId && state.start && state.start.label === '我的位置') {
+    const last = state.lastRoutePos;
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 8) {
+      state.lastRoutePos = { x: p.x, y: p.y };
+      computeRoute(); refreshPanel();
+    }
+  }
+  draw();
+}
+function onPosError(err) {
+  const msg = err.code === 1 ? '位置权限被拒绝（在浏览器里点「允许」再试）' : (err.code === 2 ? '暂时拿不到位置' : '定位超时');
+  setLocStatus(msg + '（可再点 ◎ 重试）', 'err');
+  toast('定位失败：' + msg);
+  if (err.code === 1) setFollow(false);
+}
+document.getElementById('btn-locate').addEventListener('click', () => {
+  if (watchId === null) { setFollow(true); startWatch(); toast('正在开启实时定位…'); return; }
+  if (!state.follow) {
+    setFollow(true);
+    if (state.user) { view.cx = state.user.x; view.cy = state.user.y; view.scale = Math.max(view.scale, 0.9); draw(); }
+    toast('已跟随我的位置');
+  } else {
+    setFollow(false);
+    toast('已停止跟随（定位仍在后台更新）');
+  }
+});
+if (navigator.permissions && navigator.permissions.query) {
+  navigator.permissions.query({ name: 'geolocation' }).then(r => {
+    if (r.state === 'granted') { setFollow(true); startWatch(); }
+  }).catch(() => {});
+}
+
+/* 启动 */
+window.addEventListener('resize', () => { resize(); });
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(document.getElementById('mapwrap'));
+resize(); resetView(); refreshPanel();
+window.__navi = { POIS, state: null };
+window.__navi.state = state; window.__navi.view = view; window.__navi.redraw = draw;
+})();
+</script>
+</body>
+</html>
