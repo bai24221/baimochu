@@ -1,8 +1,8 @@
 {
-  "versionCode": 171,
-  "versionName": "2.8.66",
-  "size": "649 KB",
+  "versionCode": 172,
+  "versionName": "2.8.67",
+  "size": "653 KB",
   "date": "2026-12-21",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "修复首页周次显示：周次更新不再被「今天没有课」提前返回跳过，并单独请求 currentWeek，缓存课表也能刷新周次"
+  "notes": "登录收敛：打开 App 时登录一次，之后所有页面不再触发登录\n1. 首页/课表/设置页的自动登录全部移除（token 失效只提示，不再重试）\n2. token 与过期时间存入本地，MainActivity 与守护服务共用\n3. 登录串行化，失败后退避 30 分钟（锁定 6 小时）并持久化，重启不清零\n4. 退出登录/切换账号清空会话"
 }
