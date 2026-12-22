@@ -1707,9 +1707,22 @@ public class MainActivity extends Activity {
         head.addView(hs);
         box.addView(head);
 
-        for (int i = 0; i < data.length() && i < 20; i++) {
-            org.json.JSONObject o = data.optJSONObject(i);
-            if (o == null) continue;
+        java.util.List<org.json.JSONObject> items = new java.util.ArrayList<>();
+        for (int k = 0; k < data.length(); k++) {
+            org.json.JSONObject o = data.optJSONObject(k);
+            if (o != null) items.add(o);
+        }
+        // 按时间倒序：最新一条在最上面并高亮（有的渠道返回的是旧→新）
+        java.util.Collections.sort(items, (a, b) -> {
+            String ta = a.optString("time", "");
+            String tb = b.optString("time", "");
+            int cmp = tb.compareTo(ta);
+            if (cmp != 0) return cmp;
+            return b.optString("ftime", "").compareTo(a.optString("ftime", ""));
+        });
+
+        for (int i = 0; i < items.size() && i < 20; i++) {
+            org.json.JSONObject o = items.get(i);
             String time = o.optString("time", "");
             String ctx = o.optString("context", "");
 
