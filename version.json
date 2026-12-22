@@ -1,8 +1,8 @@
 {
-  "versionCode": 184,
-  "versionName": "2.8.79",
+  "versionCode": 185,
+  "versionName": "2.8.80",
   "size": "669 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "【重要】安装最新版前请先卸载旧版「智慧校园」，再重新安装（卸载会清除已保存的学号和密码）。\n1. 抽屉菜单与页面标题「外观设置」改名为「个性化」\n2. 同步更新 GitHub 源码与下载页"
+  "notes": "1. 「外观设置」改名为「个性化」\n2. 【重要】安装最新版前请先卸载旧版「智慧校园」，再重新安装（会清除已保存的学号和密码）"
 }
