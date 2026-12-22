@@ -31,8 +31,16 @@ echo "[5/6] zipalign"
 $Q $BT/zipalign -f 4 build/base.apk build/aligned.apk
 
 echo "[6/6] 签名"
-java -jar $BT/lib/apksigner.jar sign --ks huahuikuxie.keystore --ks-pass pass:huahuikuxie \
-  --key-pass pass:huahuikuxie --out ylzy-autosign.apk build/aligned.apk
+if [ -n "${KEMAO_KS_PASS:-}" ]; then
+  KSPASS="$KEMAO_KS_PASS"
+elif [ -f .keystore_pass ]; then
+  KSPASS="$(cat .keystore_pass)"
+else
+  echo "缺少签名口令：请设置环境变量 KEMAO_KS_PASS 或创建 .keystore_pass 文件" >&2
+  exit 1
+fi
+java -jar $BT/lib/apksigner.jar sign --ks huahuikuxie.keystore --ks-pass "pass:$KSPASS" \
+  --key-pass "pass:$KSPASS" --out ylzy-autosign.apk build/aligned.apk
 
 echo "完成: $(pwd)/ylzy-autosign.apk"
 ls -lh ylzy-autosign.apk
