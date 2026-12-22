@@ -1,8 +1,8 @@
 {
-  "versionCode": 187,
-  "versionName": "2.8.82",
+  "versionCode": 188,
+  "versionName": "2.8.83",
   "size": "669 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 修复查物流时间线顺序：按时间倒序排列，最新物流置顶并高亮，不会再只显示最早 20 条而漏掉签收记录"
+  "notes": "1. 电费页刷新后「数据截至」改用平台本次查询时间，下拉刷新会同步更新"
 }
