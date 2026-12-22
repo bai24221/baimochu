@@ -1,8 +1,8 @@
 {
-  "versionCode": 193,
-  "versionName": "2.8.88",
+  "versionCode": 194,
+  "versionName": "2.8.89",
   "size": "673 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 修复物流查询查不到：百度快递接口改用隐藏 WebView（Chromium 网络栈）访问，绕开百度对普通 HTTP 请求的风控\n2. 百度失败时自动回退快递100（自动识别公司后只查该公司，过滤演示数据）\n3. 物流时间线默认显示最新3条，新增展开/收起"
+  "notes": "1. 物流时间线默认展开全部，点「收起」全部隐藏、点「展开」全部显示（最多20条）\n2. 收起/展开按钮文字加粗\n3. 物流状态改为三档：运输中 / 待签收（已到营业点、派送中、待取件等）/ 已签收"
 }
