@@ -1,8 +1,8 @@
 {
-  "versionCode": 200,
-  "versionName": "2.8.95",
+  "versionCode": 201,
+  "versionName": "2.8.96",
   "size": "677 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 个性化卡片浓度滑块、快递页快递公司横向滑动时不再触发右滑菜单\n2. 关于页联系方式改为上下两行：邮箱、QQ；开源许可弹窗去掉原作者和联系方式\n3. 修复扫码链接校验：仅学习通/超星域名且 HTTPS 才携带学习通 Cookie，防止恶意二维码窃取 Cookie\n4. 启动自动登录失败改为进入登录页；首页跨天自动刷新；凭据迁移失败可重试\n5. build.sh 签名口令改为从环境变量或本地 .keystore_pass 读取"
+  "notes": "1. 学习通 WebView 禁止混合内容（HTTPS 页面不再加载 HTTP 资源）\n2. 开机广播只响应 BOOT_COMPLETED / MY_PACKAGE_REPLACED，忽略其他来源广播"
 }
