@@ -1,8 +1,8 @@
 {
-  "versionCode": 205,
-  "versionName": "2.8.100",
+  "versionCode": 206,
+  "versionName": "2.8.101",
   "size": "677 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 关于页联系方式改为纵向排列：原作者huahuikuxie、联系作者，下面依次是邮箱和 QQ"
+  "notes": "1. 关于页联系方式中 QQ 与邮箱顺序互换（QQ 在上、邮箱在下）"
 }
