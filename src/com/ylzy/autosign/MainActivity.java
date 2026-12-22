@@ -973,9 +973,10 @@ public class MainActivity extends Activity {
         card.addView(settingRow("开源许可", "", true, v -> showLicenseDialog()));
         col.addView(card);
 
-        // 联系方式：邮箱 / QQ 上下两行
+        // 联系方式：左边原作者/联系作者，右边邮箱和 QQ
         LinearLayout authorCard = new LinearLayout(this);
-        authorCard.setOrientation(LinearLayout.VERTICAL);
+        authorCard.setOrientation(LinearLayout.HORIZONTAL);
+        authorCard.setGravity(Gravity.CENTER_VERTICAL);
         authorCard.setBackground(roundRect(CARD, 18, 0));
         authorCard.setPadding(dp(18), dp(12), dp(18), dp(12));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -983,29 +984,56 @@ public class MainActivity extends Activity {
         alp.setMargins(0, dp(24), 0, 0);
         authorCard.setLayoutParams(alp);
 
+        LinearLayout leftCol = new LinearLayout(this);
+        leftCol.setOrientation(LinearLayout.VERTICAL);
+        TextView authorLine = new TextView(this);
+        authorLine.setText("原作者huahuikuxie");
+        authorLine.setTextSize(13);
+        authorLine.setTextColor(TXT_MAIN);
+        authorLine.setPadding(0, dp(4), 0, dp(4));
+        leftCol.addView(authorLine);
+        TextView contactLine = new TextView(this);
+        contactLine.setText("联系作者");
+        contactLine.setTextSize(13);
+        contactLine.setTextColor(TXT_MAIN);
+        contactLine.setPadding(0, dp(4), 0, dp(4));
+        leftCol.addView(contactLine);
+        authorCard.addView(leftCol, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout rightCol = new LinearLayout(this);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        rightCol.setGravity(Gravity.END);
+
         TextView emailLine = new TextView(this);
         emailLine.setText("邮箱：huahuikuxie@163.com");
-        emailLine.setTextSize(14);
+        emailLine.setTextSize(12);
         emailLine.setTextColor(TXT_MAIN);
-        emailLine.setPadding(0, dp(6), 0, dp(6));
+        emailLine.setGravity(Gravity.END);
+        emailLine.setPadding(0, dp(4), 0, dp(4));
         emailLine.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "huahuikuxie@163.com"));
             toast("邮箱已复制");
         });
-        authorCard.addView(emailLine);
+        rightCol.addView(emailLine, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView qqLine = new TextView(this);
         qqLine.setText("QQ：2422108305");
-        qqLine.setTextSize(14);
+        qqLine.setTextSize(12);
         qqLine.setTextColor(TXT_MAIN);
-        qqLine.setPadding(0, dp(6), 0, dp(6));
+        qqLine.setGravity(Gravity.END);
+        qqLine.setPadding(0, dp(4), 0, dp(4));
         qqLine.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("qq", "2422108305"));
             toast("QQ 已复制");
         });
-        authorCard.addView(qqLine);
+        rightCol.addView(qqLine, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        authorCard.addView(rightCol, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         col.addView(authorCard);
 
         View bottomPad = new View(this);
