@@ -2684,7 +2684,7 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         ws.setSupportMultipleWindows(true);                 // 支持 target=_blank
         ws.setJavaScriptCanOpenWindowsAutomatically(true);
         ws.setSupportZoom(true);
@@ -3204,7 +3204,7 @@ public class MainActivity extends Activity {
         ws.setSupportZoom(true);
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         ws.setSupportMultipleWindows(true);                 // 支持 target=_blank
         ws.setJavaScriptCanOpenWindowsAutomatically(true);
         ws.setSupportZoom(true);
