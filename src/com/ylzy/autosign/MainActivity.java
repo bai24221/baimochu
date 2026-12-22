@@ -462,6 +462,9 @@ public class MainActivity extends Activity {
     private void openWithSession() {
         if (sessionTried || api.hasToken()) {
             sessionTried = true;
+            if (getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("guard_enabled", true)) {
+                startGuardService();
+            }
             showHome();
             return;
         }
@@ -489,10 +492,17 @@ public class MainActivity extends Activity {
             final String m = msg;
             ui.post(() -> {
                 if (m != null && !m.isEmpty()) {
+                    getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                            .putBoolean("guard_enabled", false).apply();
+                    stopGuardService();
                     toast("登录未成功：" + m);
                     showLogin();
                     return;
                 }
+                if (getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("guard_enabled", true)) {
+                    startGuardService();
+                }
+                rebuildDrawer();
                 showHome();
             });
         }).start();
@@ -580,7 +590,7 @@ public class MainActivity extends Activity {
         col.addView(h);
 
         TextView sub = new TextView(this);
-        sub.setText("填一次学号密码，守护会自动签到");
+        sub.setText("填入学号密码登录智慧校园");
         sub.setTextSize(13);
         sub.setTextColor(TXT_SUB);
         sub.setPadding(0, dp(6), 0, dp(22));
@@ -597,7 +607,7 @@ public class MainActivity extends Activity {
         card.addView(etP);
         col.addView(card);
 
-        Button save = primary("保存并启动守护");
+        Button save = primary("登录");
         save.setOnClickListener(v -> {
             String u = etU.getText().toString().trim();
             String p = etP.getText().toString();
@@ -638,11 +648,12 @@ public class MainActivity extends Activity {
                     SecurePrefs.putString(this, "pass", loginPass);
                     if (!nameF.isEmpty()) SecurePrefs.putString(this, "realName", nameF);
                     getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                            .putBoolean("relogin", false).putBoolean("guest_mode", false).apply();
+                            .putBoolean("relogin", false).putBoolean("guest_mode", false)
+                            .putBoolean("guard_enabled", true).apply();
                     toast(nameF.isEmpty() ? "登录成功" : "欢迎回来，" + nameF);
-                    Intent i = new Intent(this, SignService.class);
-                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                    startGuardService();
                     guestMode = false;
+                    rebuildDrawer();
                     showHome();
                 });
             }).start();
@@ -652,16 +663,13 @@ public class MainActivity extends Activity {
         Button skip = ghost("暂不登录");
         skip.setOnClickListener(v -> {
             getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                    .putBoolean("guest_mode", true).apply();
+                    .putBoolean("guest_mode", true).putBoolean("guard_enabled", false).apply();
             guestMode = true;
             sessionTried = true;
+            rebuildDrawer();
             showHome();
         });
         col.addView(skip);
-
-        Button batt = ghost("关闭电池优化（重要）");
-        batt.setOnClickListener(v -> askBattery());
-        col.addView(batt);
 
         sv.addView(col);
         contentArea.addView(sv, fullParams());
@@ -695,72 +703,18 @@ public class MainActivity extends Activity {
         setHead.addView(title);
         col.addView(setHead);
 
-        // ---- 用户卡片 ----
-        LinearLayout userCard = new LinearLayout(this);
-        userCard.setOrientation(LinearLayout.HORIZONTAL);
-        userCard.setGravity(Gravity.CENTER_VERTICAL);
-        userCard.setBackground(roundRect(CARD, 18, 0));
-        userCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-
-        // 头像：有本地图片就显示图片，否则显示学号后两位
-        final int avatarSize = dp(52);
-        final String avatarFile = getFilesDir() + "/avatar.png";
-        boolean hasAvatar = new java.io.File(avatarFile).exists();
-
-        android.view.View avatarView;
-        android.graphics.Bitmap bmAvatar = hasAvatar
-                ? android.graphics.BitmapFactory.decodeFile(avatarFile) : null;
-
-        if (bmAvatar != null) {
-            // 有本地图片：显示图片
-            android.widget.ImageView iv = new android.widget.ImageView(this);
-            iv.setImageBitmap(bmAvatar);
-            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(roundRect(CARD, 26, 0));
-            iv.setClipToOutline(false);
-            avatarView = iv;
-        } else {
-            // 没图片：显示学号后两位
-            String tail = "?";
-            if (!user.isEmpty()) {
-                tail = user.length() <= 2 ? user : user.substring(user.length() - 2);
-            }
-            TextView av = new TextView(this);
-            av.setText(tail);
-            av.setTextSize(17);
-            av.setTypeface(Typeface.DEFAULT_BOLD);
-            av.setTextColor(onAccent());
-            av.setGravity(Gravity.CENTER);
-            av.setBackground(roundRect(BLUE, 26, 0));
-            avatarView = av;
-        }
-        avatarView.setLayoutParams(new LinearLayout.LayoutParams(avatarSize, avatarSize));
-        avatarView.setOnClickListener(v -> pickAvatar());
-        userCard.addView(avatarView);
-
-        LinearLayout uname = new LinearLayout(this);
-        uname.setOrientation(LinearLayout.VERTICAL);
-        uname.setPadding(dp(14), 0, 0, 0);
-
-        TextView nm = new TextView(this);
-        final SharedPreferences cfgSp = getSharedPreferences("cfg", MODE_PRIVATE);
-        String savedName = SecurePrefs.getString(this, "realName", "");
-        String showName = guestMode ? "未登录"
-                : !savedName.isEmpty() ? savedName
-                : (user.isEmpty() ? "未登录" : user);
-        nm.setText(showName);
-
-        // 没存姓名且有账号密码 → 后台补取一次
+        // 账号信息已移到抽屉菜单；这里只在缺少姓名时后台补取一次
+        final String savedName = SecurePrefs.getString(this, "realName", "");
         if (savedName.isEmpty() && !user.isEmpty() && !pass.isEmpty() && !nameFetching) {
             nameFetching = true;
             new Thread(() -> {
                 try {
                     if (api == null) api = new Api();
-                    if (!api.hasToken()) return;          // 不再自动登录，用已有会话
+                    if (!api.hasToken()) return;
                     String rn = api.realName();
                     if (rn != null && !rn.isEmpty()) {
                         SecurePrefs.putString(this, "realName", rn);
-                        ui.post(() -> { if (currentTab == 3) showSettings(); });
+                        ui.post(() -> rebuildDrawer());
                     }
                 } catch (Exception ignored) {
                 } finally {
@@ -768,40 +722,65 @@ public class MainActivity extends Activity {
                 }
             }).start();
         }
-        nm.setTextSize(17);
-        nm.setTypeface(Typeface.DEFAULT_BOLD);
-        nm.setTextColor(TXT_MAIN);
-        uname.addView(nm);
-
-        TextView sid = new TextView(this);
-        sid.setText(user.isEmpty() ? "" : user);
-        sid.setTextSize(13);
-        sid.setTextColor(TXT_SUB);
-        sid.setPadding(0, dp(3), 0, 0);
-        uname.addView(sid);
-
-        userCard.addView(uname, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView switchAcc = new TextView(this);
-        switchAcc.setText(guestMode ? "去登录" : "切换账号");
-        switchAcc.setTextSize(13);
-        switchAcc.setTextColor(guestMode ? BLUE : RED);
-        switchAcc.setPadding(dp(10), dp(6), dp(2), dp(6));
-        switchAcc.setOnClickListener(v -> {
-            if (guestMode) showLogin(); else confirmLogout();
-        });
-        userCard.addView(switchAcc);
-
-        LinearLayout.LayoutParams uclp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        uclp.setMargins(0, 0, 0, dp(18));
-        col.addView(userCard, uclp);
 
         // ---- 功能列表 ----
+        final SharedPreferences cfgSp = getSharedPreferences("cfg", MODE_PRIVATE);
+        final boolean loggedIn = !guestMode && !user.isEmpty() && !pass.isEmpty();
+
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setBackground(roundRect(CARD, 18, 0));
         list.setPadding(0, dp(4), 0, dp(4));
+
+        // 自动签到守护开关
+        LinearLayout guardRow = new LinearLayout(this);
+        guardRow.setOrientation(LinearLayout.HORIZONTAL);
+        guardRow.setGravity(Gravity.CENTER_VERTICAL);
+        guardRow.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout guardTxt = new LinearLayout(this);
+        guardTxt.setOrientation(LinearLayout.VERTICAL);
+        TextView gt = new TextView(this);
+        gt.setText("自动签到守护");
+        gt.setTextSize(15);
+        gt.setTextColor(TXT_MAIN);
+        guardTxt.addView(gt);
+        TextView gsub = new TextView(this);
+        gsub.setText(loggedIn ? "后台自动签到服务" : "请先登录");
+        gsub.setTextSize(12);
+        gsub.setTextColor(TXT_SUB);
+        gsub.setPadding(0, dp(3), 0, 0);
+        guardTxt.addView(gsub);
+        guardRow.addView(guardTxt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final android.widget.Switch gsw = new android.widget.Switch(this);
+        gsw.setChecked(loggedIn && cfgSp.getBoolean("guard_enabled", true));
+        try {
+            gsw.setThumbTintList(android.content.res.ColorStateList.valueOf(BLUE));
+            gsw.setTrackTintList(android.content.res.ColorStateList.valueOf(withAlpha(BLUE, 0.5f)));
+        } catch (Throwable ignored) {}
+        gsw.setOnClickListener(v -> {
+            boolean want = gsw.isChecked();
+            if (!loggedIn) {
+                gsw.setChecked(false);
+                toast("请先登录");
+                return;
+            }
+            cfgSp.edit().putBoolean("guard_enabled", want).apply();
+            if (want) startGuardService(); else stopGuardService();
+        });
+        guardRow.addView(gsw);
+        list.addView(guardRow);
+        list.addView(divider());
+
+        list.addView(settingRow("电池优化", "", true, v -> askBattery()));
+        list.addView(divider());
+
+        boolean notifyOn = false;
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) notifyOn = nm.areNotificationsEnabled();
+        } catch (Throwable ignored) {}
+        list.addView(settingRow("通知", notifyOn ? "已开启" : "已关闭", true, v -> askNotification()));
+        list.addView(divider());
 
         list.addView(settingRow("检查更新", "", false, v -> manualCheckUpdate()));
         list.addView(divider());
@@ -883,6 +862,29 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    /** 标题 + 副标题的可点击信息行（关于页原作者信息用） */
+    private LinearLayout infoRow(String title, String sub, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(18), dp(12), dp(18), dp(12));
+        row.setOnClickListener(onClick);
+        row.setClickable(true);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(15);
+        t.setTextColor(TXT_MAIN);
+        row.addView(t);
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(sub);
+            s.setTextSize(12);
+            s.setTextColor(TXT_SUB);
+            s.setPadding(0, dp(3), 0, 0);
+            row.addView(s);
+        }
+        return row;
+    }
+
     /** 关于页 */
     private void showAbout() {
         settingsSubPage = true;
@@ -931,9 +933,9 @@ public class MainActivity extends Activity {
         clp2.setMargins(0, dp(18), 0, 0);
         card.setLayoutParams(clp2);
 
-        card.addView(settingRow("版本", curVer, false, v -> {}));
+        card.addView(settingRow("版本", curVer + " (" + code + ")", false, v -> {}));
         card.addView(divider());
-        card.addView(settingRow("检查更新", "已是最新", true, v -> manualCheckUpdate()));
+        card.addView(settingRow("检查更新", "", true, v -> manualCheckUpdate()));
         card.addView(divider());
 
         // 自动检查更新：开关行
@@ -970,56 +972,53 @@ public class MainActivity extends Activity {
         card.addView(autoRow);
         card.addView(divider());
 
+        card.addView(settingRow("给 智慧校园 点个 star", "", true, v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/bai24221/baimochu")));
+            } catch (Exception e) {
+                toast("请手动访问：https://github.com/bai24221/baimochu");
+            }
+        }));
+        card.addView(divider());
+
         card.addView(settingRow("开源许可", "", true, v -> showLicenseDialog()));
         col.addView(card);
 
-        // 联系方式：原作者、联系作者，下面是邮箱和 QQ
+        // 智慧校园 原作者
+        col.addView(sectionLabel("智慧校园 原作者"));
         LinearLayout authorCard = new LinearLayout(this);
         authorCard.setOrientation(LinearLayout.VERTICAL);
         authorCard.setBackground(roundRect(CARD, 18, 0));
-        authorCard.setPadding(dp(18), dp(12), dp(18), dp(12));
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.setMargins(0, dp(24), 0, 0);
-        authorCard.setLayoutParams(alp);
+        authorCard.setPadding(0, dp(4), 0, dp(4));
 
         TextView authorLine = new TextView(this);
-        authorLine.setText("原作者：huahuikuxie");
-        authorLine.setTextSize(13);
+        authorLine.setText("huahuikuxie");
+        authorLine.setTextSize(15);
         authorLine.setTextColor(TXT_MAIN);
-        authorLine.setPadding(0, dp(4), 0, dp(4));
+        authorLine.setPadding(dp(18), dp(12), dp(18), dp(12));
         authorCard.addView(authorLine);
+        authorCard.addView(divider());
 
-        TextView contactLine = new TextView(this);
-        contactLine.setText("联系作者");
-        contactLine.setTextSize(13);
-        contactLine.setTextColor(TXT_MAIN);
-        contactLine.setPadding(0, dp(4), 0, dp(4));
-        authorCard.addView(contactLine);
+        authorCard.addView(infoRow("项目仓库", "https://github.com/bai24221/baimochu", v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("repo", "https://github.com/bai24221/baimochu"));
+            toast("仓库链接已复制");
+        }));
+        authorCard.addView(divider());
 
-        TextView qqLine = new TextView(this);
-        qqLine.setText("QQ：2422108305");
-        qqLine.setTextSize(13);
-        qqLine.setTextColor(TXT_MAIN);
-        qqLine.setPadding(0, dp(6), 0, dp(4));
-        qqLine.setOnClickListener(v -> {
+        authorCard.addView(infoRow("QQ", "2422108305", v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("qq", "2422108305"));
             toast("QQ 已复制");
-        });
-        authorCard.addView(qqLine);
+        }));
+        authorCard.addView(divider());
 
-        TextView emailLine = new TextView(this);
-        emailLine.setText("邮箱：huahuikuxie@163.com");
-        emailLine.setTextSize(13);
-        emailLine.setTextColor(TXT_MAIN);
-        emailLine.setPadding(0, dp(4), 0, dp(4));
-        emailLine.setOnClickListener(v -> {
+        authorCard.addView(infoRow("邮箱", "huahuikuxie@163.com", v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "huahuikuxie@163.com"));
             toast("邮箱已复制");
-        });
-        authorCard.addView(emailLine);
+        }));
         col.addView(authorCard);
 
         View bottomPad = new View(this);
@@ -1034,6 +1033,14 @@ public class MainActivity extends Activity {
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER_HORIZONTAL);
         footer.setPadding(0, 0, 0, dp(14));
+
+        TextView disclaimer = new TextView(this);
+        disclaimer.setText("本应用基于学校系统构建•非学校官方应用");
+        disclaimer.setTextSize(11);
+        disclaimer.setTextColor(isDark ? Color.WHITE : Color.BLACK);
+        disclaimer.setGravity(Gravity.CENTER);
+        disclaimer.setPadding(0, 0, 0, dp(8));
+        footer.addView(disclaimer);
 
         android.widget.ImageView logo = new android.widget.ImageView(this);
         logo.setImageResource(R.drawable.logo_circle);
@@ -2178,7 +2185,7 @@ public class MainActivity extends Activity {
 
                 ui.post(() -> {
                     toast("头像已更新");
-                    showSettings();
+                    rebuildDrawer();
                 });
             } catch (Exception e) {
                 ui.post(() -> toast("保存失败：" + e.getMessage()));
@@ -2193,7 +2200,7 @@ public class MainActivity extends Activity {
                 .setMessage("将清除保存的学号密码，并停止自动签到守护。\n下次打开 App 需要重新填写。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确定退出", (d, w) -> {
-                    try { stopService(new Intent(this, SignService.class)); } catch (Exception ignored) {}
+                    stopGuardService();
                     Api.logoutAuth();
                     SecurePrefs.remove(this, "user");
                     SecurePrefs.remove(this, "pass");
@@ -2204,7 +2211,7 @@ public class MainActivity extends Activity {
                     SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
                     SharedPreferences.Editor ed = sp.edit()
                             .remove("relogin").remove("guest_mode")
-                            .remove("running");
+                            .remove("running").putBoolean("guard_enabled", false);
                     // 只清自动签到记录（done_/brief_），保留主题、电费房间、学习通登录等其它设置
                     for (String k : new java.util.ArrayList<>(sp.getAll().keySet())) {
                         if (k.startsWith("done_") || k.startsWith("brief_")) ed.remove(k);
@@ -2214,6 +2221,7 @@ public class MainActivity extends Activity {
                     guestMode = false;
                     api = new Api();
                     toast("已退出登录");
+                    rebuildDrawer();
                     showLogin();
                 })
                 .show();
@@ -2451,6 +2459,7 @@ public class MainActivity extends Activity {
     }
 
     private static final int REQ_SCAN = 3001;
+    private static final int REQ_NOTIFY = 3002;
 
     /** 拉取远程公告（notice.json），有新公告就弹 */
     private void checkNotice() {
@@ -2586,6 +2595,11 @@ public class MainActivity extends Activity {
             } else {
                 toast("需要相机权限才能扫码");
             }
+        } else if (req == REQ_NOTIFY) {
+            boolean granted = res.length > 0
+                    && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            toast(granted ? "通知已允许" : "通知已拒绝，可在系统设置中开启");
+            if (currentTab == 4) showSettings();
         }
     }
 
@@ -4492,6 +4506,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void startGuardService() {
+        try {
+            Intent i = new Intent(this, SignService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        } catch (Exception ignored) {}
+    }
+
+    private void stopGuardService() {
+        try { stopService(new Intent(this, SignService.class)); } catch (Exception ignored) {}
+    }
+
+    /** 设置页「通知」：请求系统允许/拒绝通知，已处理过则跳到系统通知设置 */
+    private void askNotification() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    || sp.getBoolean("notify_asked", false)) {
+                openNotificationSettings();
+                return;
+            }
+            sp.edit().putBoolean("notify_asked", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
+        } else {
+            openNotificationSettings();
+        }
+    }
+
+    private void openNotificationSettings() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception ignored) {}
+        }
+    }
+
 
     private String periodTime(JSONArray limits, int i) {
         if (limits == null || i >= limits.length()) return "";
@@ -5055,6 +5111,95 @@ public class MainActivity extends Activity {
         brandTxt.addView(bs);
         brand.addView(brandTxt);
         panel.addView(brand);
+
+        // ---- 我的账号信息 ----
+        LinearLayout myHead = new LinearLayout(this);
+        myHead.setOrientation(LinearLayout.HORIZONTAL);
+        myHead.setGravity(Gravity.CENTER_VERTICAL);
+        myHead.setPadding(dp(6), 0, dp(6), dp(6));
+        ImageView myIcon = new ImageView(this);
+        myIcon.setImageResource(R.drawable.ic_person_outline);
+        myIcon.setColorFilter(TXT_MAIN);
+        myIcon.setBackground(null);
+        myIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(20), dp(20)));
+        myHead.addView(myIcon);
+        TextView myLabel = new TextView(this);
+        myLabel.setText("我的");
+        myLabel.setTextSize(14);
+        myLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        myLabel.setTextColor(TXT_MAIN);
+        myLabel.setPadding(dp(6), 0, 0, 0);
+        myHead.addView(myLabel);
+        panel.addView(myHead);
+
+        LinearLayout userCard = new LinearLayout(this);
+        userCard.setOrientation(LinearLayout.HORIZONTAL);
+        userCard.setGravity(Gravity.CENTER_VERTICAL);
+        userCard.setBackground(roundRect(CARD, 14, 0));
+        userCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+        final int avatarSize = dp(40);
+        final String avatarFile = getFilesDir() + "/avatar.png";
+        android.graphics.Bitmap bmAvatar = new java.io.File(avatarFile).exists()
+                ? android.graphics.BitmapFactory.decodeFile(avatarFile) : null;
+        android.view.View avatarView;
+        if (bmAvatar != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(bmAvatar);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(null);
+            avatarView = iv;
+        } else {
+            TextView av = new TextView(this);
+            av.setText("点击\n切换");
+            av.setTextSize(10);
+            av.setGravity(Gravity.CENTER);
+            av.setTextColor(BLUE);
+            av.setBackground(null);
+            avatarView = av;
+        }
+        avatarView.setLayoutParams(new LinearLayout.LayoutParams(avatarSize, avatarSize));
+        avatarView.setOnClickListener(v -> {
+            closeDrawer();
+            pickAvatar();
+        });
+        userCard.addView(avatarView);
+
+        LinearLayout uname = new LinearLayout(this);
+        uname.setOrientation(LinearLayout.VERTICAL);
+        uname.setPadding(dp(10), 0, 0, 0);
+        String savedName = SecurePrefs.getString(this, "realName", "");
+        String showName = guestMode ? "未登录"
+                : (!savedName.isEmpty() ? savedName : (user.isEmpty() ? "未登录" : user));
+        TextView nm = new TextView(this);
+        nm.setText(showName);
+        nm.setTextSize(13);
+        nm.setTypeface(Typeface.DEFAULT_BOLD);
+        nm.setTextColor(TXT_MAIN);
+        uname.addView(nm);
+        TextView sid = new TextView(this);
+        sid.setText(user.isEmpty() ? "" : user);
+        sid.setTextSize(11);
+        sid.setTextColor(TXT_SUB);
+        sid.setPadding(0, dp(2), 0, 0);
+        uname.addView(sid);
+        userCard.addView(uname, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView switchAcc = new TextView(this);
+        switchAcc.setText(guestMode ? "去登录" : "切换账号");
+        switchAcc.setTextSize(11);
+        switchAcc.setTextColor(guestMode ? BLUE : RED);
+        switchAcc.setPadding(dp(6), dp(4), dp(2), dp(4));
+        switchAcc.setOnClickListener(v -> {
+            closeDrawer();
+            if (guestMode) showLogin(); else confirmLogout();
+        });
+        userCard.addView(switchAcc);
+
+        LinearLayout.LayoutParams uclp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        uclp.setMargins(0, 0, 0, dp(10));
+        panel.addView(userCard, uclp);
 
         // 菜单项：底部导航的选项 + 电费 + 个性化
         int[] tabs = {0, 1, 2, 3, 5, 6};
