@@ -10,9 +10,10 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         try {
+            SecurePrefs.init(c);
             SharedPreferences sp = c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
-            String u = sp.getString("user", "");
-            String p = sp.getString("pass", "");
+            String u = SecurePrefs.getString(c, "user", "");
+            String p = SecurePrefs.getString(c, "pass", "");
             // 没登录 / 游客 / 已退出登录时，不启动守护服务
             if (u.isEmpty() || p.isEmpty() || sp.getBoolean("guest_mode", false)) return;
             Intent s = new Intent(c, SignService.class);
