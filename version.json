@@ -1,8 +1,8 @@
 {
-  "versionCode": 173,
-  "versionName": "2.8.68",
-  "size": "653 KB",
+  "versionCode": 183,
+  "versionName": "2.8.78",
+  "size": "669 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "修复签到后刷新仍显示「立即签到」：签到成功和下拉刷新时清空课表缓存，重新拉取签到状态"
+  "notes": "1. 抽屉菜单新增「外观设置」入口\n2. 设置页移除外观设置（设置仍由抽屉右下角齿轮进入）\n3. 外观设置返回改为回首页"
 }
