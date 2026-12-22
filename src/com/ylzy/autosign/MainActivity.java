@@ -5614,7 +5614,7 @@ public class MainActivity extends Activity {
 
         LinearLayout daysCard = elecMiniCard();
         daysCard.addView(elecBigNumber(String.valueOf(leftDays), "天"));
-        daysCard.addView(elecSubLabel("可用天数"));
+        daysCard.addView(elecSubLabel("预计可用天数"));
         right.addView(daysCard, elecMiniLp(true));
 
         LinearLayout monthCard = elecMiniCard();
