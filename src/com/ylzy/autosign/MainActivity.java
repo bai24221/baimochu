@@ -1583,7 +1583,12 @@ public class MainActivity extends Activity {
     }
 
     /** 查物流（快递100） */
-    private void queryExpress(String no, String com, LinearLayout box) {
+    private interface ExpressCallback { void onResult(org.json.JSONObject res); }
+
+    private WebView expressWv;
+    private int expressWvStep = 0;
+
+    private void queryExpress(final String no, final String com, final LinearLayout box) {
         box.removeAllViews();
         TextView loading = new TextView(this);
         loading.setText("查询中…");
@@ -1592,29 +1597,30 @@ public class MainActivity extends Activity {
         loading.setPadding(0, dp(10), 0, 0);
         box.addView(loading);
 
+        // 用隐藏 WebView（Chromium 网络栈）走百度的快递服务，能通过它的风控校验
+        queryBaiduExpressWeb(no, new ExpressCallback() {
+            @Override public void onResult(org.json.JSONObject res) {
+                if (res != null) {
+                    org.json.JSONArray arr = res.optJSONArray("data");
+                    if (arr != null && arr.length() > 0) {
+                        String c = res.optString("com", "");
+                        String n = res.optString("name", c);
+                        renderExpress(box, no, c, n, arr, res.optInt("state", 0));
+                        return;
+                    }
+                }
+                queryKuaidiExpress(no, com, box);
+            }
+        });
+    }
+
+    /** 快递100 回退查询：自动识别后只查该公司，过滤演示数据 */
+    private void queryKuaidiExpress(final String no, final String com, final LinearLayout box) {
         new Thread(() -> {
             String okCom = null;
             String okName = null;
             org.json.JSONArray data = null;
             int state = -1;
-
-            // 优先走百度快递服务接口（能查到快递100免费接口拿不到的快递，比如极兔）
-            try {
-                org.json.JSONObject bd = queryBaiduExpress(no);
-                if (bd != null) {
-                    org.json.JSONArray bdArr = bd.optJSONArray("data");
-                    if (bdArr != null && bdArr.length() > 0) {
-                        okCom = bd.optString("com", "");
-                        okName = bd.optString("name", okCom);
-                        data = bdArr;
-                        state = bd.optInt("state", 0);
-                    }
-                }
-            } catch (Throwable ignored) {}
-
-            if (data == null) {
-            // 自动识别：先用快递100的单号识别接口拿候选公司（覆盖冷门快递），
-            // 再按候选顺序查物流；识别失败时回落到内置常用公司列表。
             java.util.LinkedHashMap<String, String> codes = new java.util.LinkedHashMap<>();
             if ("auto".equals(com)) {
                 try {
@@ -1633,8 +1639,6 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (Exception ignored) {}
-                // 只有识别接口完全没给出候选时，才回落到内置公司列表；
-                // 识别出公司后再乱试别的公司，快递100会对错误公司返回演示数据（如“小周 000-0000-0001”）。
                 if (codes.isEmpty()) {
                     String[][] fallback = {
                             {"shunfeng", "顺丰"}, {"zhongtong", "中通"}, {"yuantong", "圆通"},
@@ -1648,7 +1652,6 @@ public class MainActivity extends Activity {
             } else {
                 codes.put(com, com);
             }
-
             for (java.util.Map.Entry<String, String> e : codes.entrySet()) {
                 String c = e.getKey();
                 try {
@@ -1670,14 +1673,145 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception ignored) {}
             }
-            }
-
             final String fc = okCom;
             final String fn = okName;
             final org.json.JSONArray fd = data;
             final int fs = state;
             ui.post(() -> renderExpress(box, no, fc, fn, fd, fs));
         }).start();
+    }
+
+    private void finishExpressWv() {
+        if (expressWv != null) {
+            try {
+                if (expressWv.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) expressWv.getParent()).removeView(expressWv);
+                }
+            } catch (Throwable ignored) {}
+            try { expressWv.destroy(); } catch (Throwable ignored) {}
+            expressWv = null;
+        }
+    }
+
+    /** 隐藏 WebView：百度搜索页拿 dataUrl → 打开 wise_express JSON 页读回文本 */
+    private void queryBaiduExpressWeb(final String no, final ExpressCallback cb) {
+        finishExpressWv();
+        final String ua = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+        final WebView wv = new WebView(this);
+        WebSettings ws = wv.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setUserAgentString(ua);
+        wv.setBackgroundColor(Color.TRANSPARENT);
+        expressWv = wv;
+        expressWvStep = 1;
+        wv.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (expressWv != wv) return;
+                if (expressWvStep == 1) {
+                    expressWvStep = 2;
+                    String js = "(function(){var h=document.documentElement.innerHTML;"
+                            + "var k='alayn.baidu.com/express/appdetail/wise_express';"
+                            + "var i=h.indexOf(k);if(i<0)return '';"
+                            + "var s=h.lastIndexOf('https://',i);if(s<0)return '';"
+                            + "var e=h.indexOf('\"',i);if(e<0)return '';"
+                            + "return h.substring(s,e);})()";
+                    view.evaluateJavascript(js, raw -> {
+                        if (expressWv != wv) return;
+                        String u = "";
+                        try {
+                            Object v = new org.json.JSONTokener(raw).nextValue();
+                            if (v instanceof String) u = (String) v;
+                        } catch (Throwable ignored) {}
+                        if (u == null || !u.startsWith("http")) {
+                            finishExpressWv();
+                            cb.onResult(null);
+                            return;
+                        }
+                        try {
+                            String api = u.replace("&amp;", "&").replace("\\u0026", "&");
+                            api += "&nu=" + java.net.URLEncoder.encode(no.toLowerCase(), "UTF-8")
+                                    + "&com=kuaidi100";
+                            expressWvStep = 3;
+                            view.loadUrl(api);
+                        } catch (Throwable e) {
+                            finishExpressWv();
+                            cb.onResult(null);
+                        }
+                    });
+                } else if (expressWvStep == 3) {
+                    expressWvStep = 4;
+                    view.evaluateJavascript(
+                            "document.documentElement?document.documentElement.innerText:''", raw -> {
+                        if (expressWv != wv) return;
+                        String body = "";
+                        try {
+                            Object v = new org.json.JSONTokener(raw).nextValue();
+                            if (v instanceof String) body = (String) v;
+                        } catch (Throwable ignored) {}
+                        org.json.JSONObject res = parseBaiduExpressJson(body);
+                        finishExpressWv();
+                        cb.onResult(res);
+                    });
+                }
+            }
+
+            @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest req,
+                                                  android.webkit.WebResourceError err) {
+                if (expressWv == wv && req != null && req.isForMainFrame()) {
+                    finishExpressWv();
+                    cb.onResult(null);
+                }
+            }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
+        lp.gravity = Gravity.BOTTOM | Gravity.END;
+        root.addView(wv, lp);
+        try {
+            wv.loadUrl("https://www.baidu.com/s?wd="
+                    + java.net.URLEncoder.encode("快递单号查询 " + no, "UTF-8"));
+        } catch (Throwable e) {
+            finishExpressWv();
+            cb.onResult(null);
+        }
+    }
+
+    private org.json.JSONObject parseBaiduExpressJson(String body) {
+        try {
+            if (body == null) return null;
+            int brace = body.indexOf('{');
+            if (brace < 0) return null;
+            org.json.JSONObject root = new org.json.JSONObject(body.substring(brace));
+            org.json.JSONObject data = root.optJSONObject("data");
+            if (data == null || "1".equals(data.optString("hitAntibot", ""))) return null;
+            org.json.JSONObject info = data.optJSONObject("info");
+            if (info == null) return null;
+            org.json.JSONArray ctx = info.optJSONArray("context");
+            if (ctx == null || ctx.length() == 0) return null;
+            org.json.JSONArray out = new org.json.JSONArray();
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA);
+            for (int i = 0; i < ctx.length(); i++) {
+                org.json.JSONObject o = ctx.optJSONObject(i);
+                if (o == null) continue;
+                long ts = o.optLong("time", 0);
+                org.json.JSONObject row = new org.json.JSONObject();
+                row.put("time", ts > 0 ? fmt.format(new java.util.Date(ts * 1000L)) : "");
+                row.put("context", o.optString("desc", ""));
+                out.put(row);
+            }
+            if (out.length() == 0) return null;
+            String com = data.optString("com", "");
+            org.json.JSONObject res = new org.json.JSONObject();
+            res.put("data", out);
+            res.put("com", com);
+            res.put("name", baiduCarrierName(com));
+            res.put("state", baiduState(info.optString("current", "")));
+            return res;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** 百度快递服务接口：先取搜索页里的 dataUrl/tokenV2，再查 alayn wise_express */
