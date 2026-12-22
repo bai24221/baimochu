@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     private java.util.List<Object[]> homeWorksCache = null;
     private java.util.List<String[]> todayCoursesCache = null;
     private LinearLayout homeTodayBox = null;
+    private String homeDayKey = "";
     private java.util.List<CxApi.Course> cxCoursesCache = null;
     /** 学习通页面返回栈：每进入一层子页，压入上一级的重建动作 */
     private final java.util.ArrayDeque<Runnable> cxBack = new java.util.ArrayDeque<>();
@@ -234,12 +235,16 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             try {
+                String todayKey = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
                 int dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK);
                 int idx = (dow + 5) % 7;
-                if (currentTab == 0 && homeTodayBox != null
-                        && homeTodayBox.isAttachedToWindow()
-                        && todayCoursesCache != null && cachedDayIdx == idx) {
-                    renderTodayCourses(homeTodayBox, todayCoursesCache, tomorrowCache, null);
+                if (currentTab == 0 && homeTodayBox != null && homeTodayBox.isAttachedToWindow()) {
+                    if (!todayKey.equals(homeDayKey)) {
+                        // 跨天：首页重新加载今天的日期/课表
+                        showHome();
+                    } else if (todayCoursesCache != null && cachedDayIdx == idx) {
+                        renderTodayCourses(homeTodayBox, todayCoursesCache, tomorrowCache, null);
+                    }
                 }
             } catch (Throwable ignored) {}
             long now = System.currentTimeMillis();
@@ -483,7 +488,11 @@ public class MainActivity extends Activity {
             }
             final String m = msg;
             ui.post(() -> {
-                if (m != null && !m.isEmpty()) toast("登录未成功：" + m);
+                if (m != null && !m.isEmpty()) {
+                    toast("登录未成功：" + m);
+                    showLogin();
+                    return;
+                }
                 showHome();
             });
         }).start();
@@ -964,23 +973,39 @@ public class MainActivity extends Activity {
         card.addView(settingRow("开源许可", "", true, v -> showLicenseDialog()));
         col.addView(card);
 
-        // 原作者
+        // 联系方式：邮箱 / QQ 上下两行
         LinearLayout authorCard = new LinearLayout(this);
         authorCard.setOrientation(LinearLayout.VERTICAL);
         authorCard.setBackground(roundRect(CARD, 18, 0));
-        authorCard.setPadding(0, dp(4), 0, dp(4));
+        authorCard.setPadding(dp(18), dp(12), dp(18), dp(12));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         alp.setMargins(0, dp(24), 0, 0);
         authorCard.setLayoutParams(alp);
 
-        authorCard.addView(settingRow("智慧校园 原作者", "huahuikuxie", false, v -> {}));
-        authorCard.addView(divider());
-        authorCard.addView(settingRow("联系作者", "huahuikuxie@163.com", false, v -> {
+        TextView emailLine = new TextView(this);
+        emailLine.setText("邮箱：huahuikuxie@163.com");
+        emailLine.setTextSize(14);
+        emailLine.setTextColor(TXT_MAIN);
+        emailLine.setPadding(0, dp(6), 0, dp(6));
+        emailLine.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "huahuikuxie@163.com"));
             toast("邮箱已复制");
-        }));
+        });
+        authorCard.addView(emailLine);
+
+        TextView qqLine = new TextView(this);
+        qqLine.setText("QQ：2422108305");
+        qqLine.setTextSize(14);
+        qqLine.setTextColor(TXT_MAIN);
+        qqLine.setPadding(0, dp(6), 0, dp(6));
+        qqLine.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("qq", "2422108305"));
+            toast("QQ 已复制");
+        });
+        authorCard.addView(qqLine);
         col.addView(authorCard);
 
         View bottomPad = new View(this);
@@ -1029,9 +1054,7 @@ public class MainActivity extends Activity {
         TextView body = new TextView(this);
         body.setText("本项目仅供个人学习与日常使用。\n\n"
                 + "禁止用于任何商业用途，禁止以任何形式转售、出租、收费或变相牟利。\n\n"
-                + "违反上述条款者，作者将依法追究法律责任。\n\n"
-                + "原作者：huahuikuxie\n"
-                + "联系：huahuikuxie@163.com");
+                + "违反上述条款者，作者将依法追究法律责任。");
         body.setTextSize(13);
         body.setTextColor(TXT_SUB);
         body.setLineSpacing(dp(5), 1f);
@@ -1188,6 +1211,7 @@ public class MainActivity extends Activity {
         cardRow.setGravity(Gravity.CENTER_VERTICAL);
 
         android.widget.SeekBar seek = new android.widget.SeekBar(this);
+        appearanceSeek = seek;
         seek.setMax(32);          // 4% ~ 36%
         seek.setProgress(Math.max(0, card - 4));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(40), 1f);
@@ -1469,6 +1493,7 @@ public class MainActivity extends Activity {
             chips.addView(chip);
         }
         android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(this);
+        expressChipsHsv = hsv;
         hsv.setHorizontalScrollBarEnabled(false);
         hsv.addView(chips);
         qcard.addView(hsv);
@@ -2551,12 +2576,42 @@ public class MainActivity extends Activity {
     }
 
     /** 处理扫码结果 */
+    private static boolean isChaoxingHost(String url) {
+        try {
+            android.net.Uri u = android.net.Uri.parse(url);
+            String host = u.getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(java.util.Locale.US);
+            return host.equals("chaoxing.com") || host.endsWith(".chaoxing.com")
+                    || host.equals("xuexitong.com") || host.endsWith(".xuexitong.com");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void handleScanText(String text) {
         if (text == null || text.isEmpty()) return;
-        final String url = text.trim();
+        final String raw = text.trim();
 
-        if (!url.startsWith("http")) {
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
             toast("不是有效的二维码");
+            return;
+        }
+        // 只有学习通域名才带 Cookie 处理；其他域名一律交系统浏览器
+        if (!isChaoxingHost(raw)) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(raw)));
+            } catch (Exception ignored) {}
+            return;
+        }
+        // 强制 HTTPS，避免学习通 Cookie 走明文
+        final String url;
+        try {
+            android.net.Uri u = android.net.Uri.parse(raw);
+            url = "https".equalsIgnoreCase(u.getScheme()) ? raw
+                    : u.buildUpon().scheme("https").build().toString();
+        } catch (Throwable t) {
+            toast("链接无效");
             return;
         }
         // 学习通登录 / 授权类链接：App 内网页打开（带登录态）
@@ -2565,13 +2620,6 @@ public class MainActivity extends Activity {
                 || url.contains("passport.chaoxing.com")
                 || url.contains("ssologin")) {
             openInWeb(url, "扫码登录");
-            return;
-        }
-
-        if (!url.contains("chaoxing.com") && !url.contains("xuexitong")) {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
-            } catch (Exception ignored) {}
             return;
         }
 
@@ -3435,6 +3483,7 @@ public class MainActivity extends Activity {
         cxBack.clear();
         settingsSubPage = false;
         drawerEnabled = true;
+        homeDayKey = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         refreshNav();
         contentArea.removeAllViews();
@@ -4878,6 +4927,10 @@ public class MainActivity extends Activity {
     private boolean drawerEnabled = false;
     /** 当前是否在设置子页（关于 / 外观），返回键先回设置 */
     private boolean settingsSubPage = false;
+    /** 拖动这些控件时不要让右滑手势打开抽屉 */
+    private View appearanceSeek = null;
+    private View expressChipsHsv = null;
+    private boolean drawerSwipeBlocked = false;
     private int drawerWidthPx = 0;
     private final List<LinearLayout> drawerMenuItems = new ArrayList<>();
     private final List<Integer> drawerMenuTabs = new ArrayList<>();
@@ -5131,6 +5184,15 @@ public class MainActivity extends Activity {
         cancel.recycle();
     }
 
+    private boolean hitInView(View v, MotionEvent ev) {
+        if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) return false;
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        float x = ev.getRawX(), y = ev.getRawY();
+        return x >= loc[0] && x <= loc[0] + v.getWidth()
+                && y >= loc[1] && y <= loc[1] + v.getHeight();
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (drawerPanel != null) {
@@ -5140,13 +5202,14 @@ public class MainActivity extends Activity {
                     drawerDownY = ev.getRawY();
                     drawerDragging = false;
                     drawerStartProgress = drawerProgress;
+                    drawerSwipeBlocked = hitInView(appearanceSeek, ev) || hitInView(expressChipsHsv, ev);
                     break;
                 case MotionEvent.ACTION_MOVE:
                     if (drawerEnabled) {
                         float dx = ev.getRawX() - drawerDownX;
                         float dy = ev.getRawY() - drawerDownY;
                         if (!drawerDragging) {
-                            if (!drawerOpen && drawerProgress < 0.01f
+                            if (!drawerOpen && drawerProgress < 0.01f && !drawerSwipeBlocked
                                     && dx > dp(24) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                                 if (drawerAnim != null) drawerAnim.cancel();
                                 drawerDragging = true;
