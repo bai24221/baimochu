@@ -1,8 +1,8 @@
 {
-  "versionCode": 202,
-  "versionName": "2.8.97",
+  "versionCode": 203,
+  "versionName": "2.8.98",
   "size": "677 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 菜单抽屉宽度改为屏幕 60%\n2. 去掉左下角「● 本机」指示，保留「智慧校园 · 运行中」"
+  "notes": "1. 下载更新包后校验 APK 内的 versionCode 是否等于 version.json，防止 GitHub raw 缓存未刷新时下载到旧版本\n2. 检测到旧包时提示过几分钟重试，不再弹同版本安装界面"
 }
