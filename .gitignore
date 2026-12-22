@@ -1,0 +1,10 @@
+build/
+*.apk
+*.keystore
+.github_token
+landing/app.apk
+landing/version.json
+
+.keystore_pass
+*.jks
+release.py
