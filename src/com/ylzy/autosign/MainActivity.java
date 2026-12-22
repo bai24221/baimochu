@@ -4647,7 +4647,6 @@ public class MainActivity extends Activity {
                 ImageView ic = new ImageView(this);
                 ic.setImageResource(R.drawable.ic_palette);
                 ic.setColorFilter(TXT_MAIN);
-                ic.setBackground(roundRect(withAlpha(BLUE, isDark ? 0.28f : 0.14f), 7, 0));
                 ic.setPadding(dp(4), dp(4), dp(4), dp(4));
                 LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(28), dp(28));
                 ilp.setMargins(0, 0, dp(4), 0);
