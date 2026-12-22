@@ -1068,7 +1068,7 @@ public class MainActivity extends Activity {
         dlg.show();
     }
 
-    /** 外观设置：深浅色 / 配色 / 卡片浓度 */
+    /** 个性化：深浅色 / 配色 / 卡片浓度 */
     private void showAppearance() {
         currentTab = 6;
         cxBack.clear();
@@ -1095,7 +1095,7 @@ public class MainActivity extends Activity {
         head.addView(back);
 
         TextView title = new TextView(this);
-        title.setText("外观设置");
+        title.setText("个性化");
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(TXT_MAIN);
@@ -4670,10 +4670,10 @@ public class MainActivity extends Activity {
         brand.addView(brandTxt);
         panel.addView(brand);
 
-        // 菜单项：底部导航的选项 + 电费 + 外观设置
+        // 菜单项：底部导航的选项 + 电费 + 个性化
         int[] tabs = {0, 1, 2, 3, 5, 6};
         String[] icons = {"🏠", "📅", "📚", "📦", "⚡", "🎨"};
-        String[] labels = {"首页", "课表", "学习通", "快递", "电费", "外观设置"};
+        String[] labels = {"首页", "课表", "学习通", "快递", "电费", "个性化"};
         for (int i = 0; i < tabs.length; i++) {
             final int tab = tabs[i];
             LinearLayout row = new LinearLayout(this);
