@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 默认：只允许 HTTPS，并只信任系统证书 -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- 电费平台目前只有 HTTP（HTTPS 443 不通），仅对这一域名放行明文 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">www.gxwzxxkj.cn</domain>
+    </domain-config>
+</network-security-config>
