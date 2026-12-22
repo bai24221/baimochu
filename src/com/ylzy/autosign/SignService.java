@@ -43,6 +43,7 @@ public class SignService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        SecurePrefs.init(this);
         Api.initAuth(this);
         sp = getSharedPreferences("cfg", MODE_PRIVATE);
         handler = new Handler(Looper.getMainLooper());
@@ -80,8 +81,8 @@ public class SignService extends Service {
 
     // ---------- 主循环 ----------
     private void work() throws Exception {
-        String user = sp.getString("user", "");
-        String pass = sp.getString("pass", "");
+        String user = SecurePrefs.getString(this, "user", "");
+        String pass = SecurePrefs.getString(this, "pass", "");
         if (user.isEmpty() || pass.isEmpty()) { updateOngoing("未配置账号"); return; }
         if (busy) return;
         long now0 = System.currentTimeMillis();
