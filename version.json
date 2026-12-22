@@ -1,8 +1,9 @@
 {
-  "versionCode": 207,
-  "versionName": "2.8.102",
-  "size": "677 KB",
+  "versionCode": 208,
+  "versionName": "3.0.1",
+  "size": "681 KB",
+  "sha256": "98f2febf488e687c29a7423cf119fc532e40d9f367b2c441d849335cb0373b1f",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 关于页原作者一行改为「原作者：huahuikuxie」"
+  "notes": "1. 更新包新增 SHA256 校验，并在下载后/安装前比对签名证书\n2. 学习通作业/考试改为 chaoxingshareback 深链跳转具体页面\n3. WebView 外部协议改为白名单（weixin/alipays/alipay/mqq/chaoxingshareback），拦截其他 scheme\n4. 仓库补充 .gitignore 忽略密钥与本地脚本"
 }
