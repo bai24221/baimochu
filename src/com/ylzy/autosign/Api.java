@@ -35,20 +35,18 @@ public class Api {
     static void initAuth(android.content.Context c) {
         if (c == null) return;
         ctxRef = c.getApplicationContext();
-        android.content.SharedPreferences sp = ctxRef.getSharedPreferences("cfg", 0);
-        token = sp.getString("auth_token", "");
+        SecurePrefs.init(ctxRef);
+        token = SecurePrefs.getString(ctxRef, "auth_token", "");
         cookie = token.isEmpty() ? "" : "access_token=" + token;
-        expireAt = sp.getLong("auth_expire", 0);
-        lockUntil = sp.getLong("auth_lock_until", 0);
+        expireAt = SecurePrefs.getLong(ctxRef, "auth_expire", 0);
+        lockUntil = SecurePrefs.getLong(ctxRef, "auth_lock_until", 0);
     }
 
     private static void persistAuth() {
         if (ctxRef == null) return;
-        ctxRef.getSharedPreferences("cfg", 0).edit()
-                .putString("auth_token", token)
-                .putLong("auth_expire", expireAt)
-                .putLong("auth_lock_until", lockUntil)
-                .apply();
+        SecurePrefs.putString(ctxRef, "auth_token", token == null ? "" : token);
+        SecurePrefs.putLong(ctxRef, "auth_expire", expireAt);
+        SecurePrefs.putLong(ctxRef, "auth_lock_until", lockUntil);
     }
 
     /** 退出登录 / 切换账号：清空会话和退避 */
