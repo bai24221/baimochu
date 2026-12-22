@@ -2,6 +2,8 @@ package com.ylzy.autosign;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -13,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -89,7 +92,10 @@ public class MainActivity extends Activity {
     private TextView weekBtn;
     private java.util.List<Object[]> homeWorksCache = null;
     private java.util.List<String[]> todayCoursesCache = null;
+    private LinearLayout homeTodayBox = null;
     private java.util.List<CxApi.Course> cxCoursesCache = null;
+    /** 学习通页面返回栈：每进入一层子页，压入上一级的重建动作 */
+    private final java.util.ArrayDeque<Runnable> cxBack = new java.util.ArrayDeque<>();
     private String tomorrowCache = null;
     private int cachedDayIdx = -1;
     private String renderedDay = "";
@@ -186,6 +192,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Api.initAuth(this);
         applyTheme();
         user = getSharedPreferences("cfg", MODE_PRIVATE).getString("user", "");
         pass = getSharedPreferences("cfg", MODE_PRIVATE).getString("pass", "");
@@ -204,18 +211,38 @@ public class MainActivity extends Activity {
         shell.addView(contentArea, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        navBar = buildNavBar();
-        shell.addView(navBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        // 底部导航栏已移除：导航全部收敛到左侧抽屉菜单
+        navBar = null;
 
         root.addView(shell);
+        buildDrawer();
         if (Build.VERSION.SDK_INT >= 23) {
             getWindow().getDecorView().setSystemUiVisibility(0);   // 深色背景用浅色状态栏图标
             getWindow().setStatusBarColor(BG_TOP);
         }
         showSplash();
         checkUpdate();
+        ui.postDelayed(nowLineTicker, 1000);
     }
+
+    /** 每分钟按系统时间刷新首页「现在」时间线位置与时刻 */
+    private final Runnable nowLineTicker = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                int dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK);
+                int idx = (dow + 5) % 7;
+                if (currentTab == 0 && homeTodayBox != null
+                        && homeTodayBox.isAttachedToWindow()
+                        && todayCoursesCache != null && cachedDayIdx == idx) {
+                    renderTodayCourses(homeTodayBox, todayCoursesCache, tomorrowCache, null);
+                }
+            } catch (Throwable ignored) {}
+            long now = System.currentTimeMillis();
+            long delay = 60000 - (now % 60000) + 500;
+            ui.postDelayed(this, delay);
+        }
+    };
 
     /** 检查更新：拉 version.json，比对 versionCode */
     /** 用户手动点「检查更新」 */
@@ -351,6 +378,8 @@ public class MainActivity extends Activity {
                 getWindow().getDecorView().setSystemUiVisibility(flags);
             }
         } catch (Exception ignored) {}
+        // 抽屉是 onCreate 时建好的，主题/配色/卡片浓度变了要按新颜色重建
+        if (root != null && drawerPanel != null) rebuildDrawer();
     }
 
     /** 底部导航栏 */
@@ -399,11 +428,13 @@ public class MainActivity extends Activity {
             ((ViewGroup) learnView.getParent()).removeView(learnView);
         }
         currentTab = tab;
-        if (tab == 0) showHome();
-        else if (tab == 1) showSchedule();
-        else if (tab == 2) showLearn();
-        else if (tab == 3) showExpress();
-        else showSettings();
+                if (tab == 0) showHome();
+                else if (tab == 1) showSchedule();
+                else if (tab == 2) showLearn();
+                else if (tab == 3) showExpress();
+                else if (tab == 5) showElectricity();
+                else if (tab == 6) showAppearance();
+                else showSettings();
     }
 
     private void refreshNav() {
@@ -415,12 +446,52 @@ public class MainActivity extends Activity {
         navSetup.setTextColor(currentTab == 4 ? BLUE : TXT_SUB);
     }
 
+    private boolean sessionTried = false;
+
+    /** 打开 App 时登录一次；之后所有页面直接用会话，不再登录 */
+    private void openWithSession() {
+        if (sessionTried || api.hasToken()) {
+            sessionTried = true;
+            showHome();
+            return;
+        }
+        sessionTried = true;
+        new Thread(() -> {
+            String msg = null;
+            try {
+                JSONObject r = api.gateLogin(user, pass);
+                String gate = r.optString("gate", "");
+                if (!"cached".equals(gate)) {
+                    JSONObject d = r.optJSONObject("data");
+                    boolean ok = d != null && !d.optString("access_token", "").isEmpty();
+                    if (ok) {
+                        String rn = api.realName();
+                        if (rn != null && !rn.isEmpty()) {
+                            getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                                    .putString("realName", rn).apply();
+                        }
+                    } else {
+                        msg = r.optString("msg", "账号或密码错误");
+                    }
+                }
+            } catch (Throwable e) {
+                msg = "网络不通";
+            }
+            final String m = msg;
+            ui.post(() -> {
+                if (m != null && !m.isEmpty()) toast("登录未成功：" + m);
+                showHome();
+            });
+        }).start();
+    }
+
     /** 启动动画：校徽缩放淡入 → 文字渐显 → 切主界面 */
     private void showSplash() {
+        drawerEnabled = false;
         final LinearLayout s = column();
         s.setGravity(Gravity.CENTER);
         s.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.WHITE, BG_TOP, BG_BOT}));
+                new int[]{BG_TOP, BG_TOP, BG_BOT}));
 
         final ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
@@ -468,7 +539,7 @@ public class MainActivity extends Activity {
             }
             root.postDelayed(() -> {
                 root.removeView(s);
-                if (user.isEmpty() || pass.isEmpty()) showLogin(); else showHome();
+                if (user.isEmpty() || pass.isEmpty()) showLogin(); else openWithSession();
                 checkNotice();
                 // 首次启动显示签名更换公告
                 try {
@@ -486,6 +557,7 @@ public class MainActivity extends Activity {
     /** 登录页：App 首次打开、退出登录后都进这里 */
     private void showLogin() {
         currentTab = -1;
+        drawerEnabled = false;
         if (navBar != null) navBar.setVisibility(View.GONE);
         refreshNav();
         contentArea.removeAllViews();
@@ -536,9 +608,17 @@ public class MainActivity extends Activity {
                 String rn = "";
                 String err = "";
                 try {
-                    api.login(u, p);
-                    rn = api.realName();
-                    if (rn == null) rn = "";
+                    Api.logoutAuth();                 // 换账号/重填：清旧会话与退避
+                    sessionTried = true;
+                    JSONObject r = api.login(u, p);
+                    JSONObject d = r.optJSONObject("data");
+                    boolean ok = d != null && !d.optString("access_token", "").isEmpty();
+                    if (ok) {
+                        rn = api.realName();
+                        if (rn == null) rn = "";
+                    } else {
+                        err = r.optString("msg", "账号或密码错误");
+                    }
                 } catch (Throwable e) {
                     err = e.getClass().getSimpleName() + ": " + e.getMessage();
                 }
@@ -547,7 +627,8 @@ public class MainActivity extends Activity {
                 ui.post(() -> {
                     if (!nameF.isEmpty()) {
                         getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                                .putString("realName", nameF).apply();
+                                .putString("realName", nameF)
+                                .putBoolean("relogin", false).apply();
                         toast("欢迎回来，" + nameF);
                     } else if (!errF.isEmpty()) {
                         toast("登录异常：" + errF);
@@ -570,6 +651,9 @@ public class MainActivity extends Activity {
     /** 设置页：用户卡片 + 功能列表 */
     private void showSettings() {
         currentTab = 4;
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         refreshNav();
         contentArea.removeAllViews();
@@ -583,8 +667,13 @@ public class MainActivity extends Activity {
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(TXT_MAIN);
-        title.setPadding(dp(4), 0, 0, dp(16));
-        col.addView(title);
+        title.setPadding(dp(12), 0, 0, 0);
+        LinearLayout setHead = new LinearLayout(this);
+        setHead.setOrientation(LinearLayout.HORIZONTAL);
+        setHead.setGravity(Gravity.CENTER_VERTICAL);
+        setHead.setPadding(dp(2), 0, 0, dp(16));
+        setHead.addView(title);
+        col.addView(setHead);
 
         // ---- 用户卡片 ----
         LinearLayout userCard = new LinearLayout(this);
@@ -620,7 +709,7 @@ public class MainActivity extends Activity {
             av.setText(tail);
             av.setTextSize(17);
             av.setTypeface(Typeface.DEFAULT_BOLD);
-            av.setTextColor(Color.parseColor("#06211E"));
+            av.setTextColor(onAccent());
             av.setGravity(Gravity.CENTER);
             av.setBackground(roundRect(BLUE, 26, 0));
             avatarView = av;
@@ -646,7 +735,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try {
                     if (api == null) api = new Api();
-                    api.login(user, pass);
+                    if (!api.hasToken()) return;          // 不再自动登录，用已有会话
                     String rn = api.realName();
                     if (rn != null && !rn.isEmpty()) {
                         cfgSp.edit().putString("realName", rn).apply();
@@ -691,8 +780,6 @@ public class MainActivity extends Activity {
         list.setBackground(roundRect(CARD, 18, 0));
         list.setPadding(0, dp(4), 0, dp(4));
 
-        list.addView(settingRow("外观设置", "", false, v -> showAppearance()));
-        list.addView(divider());
         list.addView(settingRow("检查更新", "", false, v -> manualCheckUpdate()));
         list.addView(divider());
 
@@ -775,6 +862,7 @@ public class MainActivity extends Activity {
 
     /** 关于页 */
     private void showAbout() {
+        settingsSubPage = true;
         contentArea.removeAllViews();
         ScrollView sv = new ScrollView(this);
         LinearLayout col = column();
@@ -849,6 +937,10 @@ public class MainActivity extends Activity {
 
         final android.widget.Switch sw = new android.widget.Switch(this);
         sw.setChecked(sp.getBoolean("auto_update", true));
+        try {
+            sw.setThumbTintList(android.content.res.ColorStateList.valueOf(BLUE));
+            sw.setTrackTintList(android.content.res.ColorStateList.valueOf(withAlpha(BLUE, 0.5f)));
+        } catch (Throwable ignored) {}
         sw.setOnCheckedChangeListener((btn, checked) ->
                 sp.edit().putBoolean("auto_update", checked).apply());
         autoRow.addView(sw);
@@ -978,6 +1070,10 @@ public class MainActivity extends Activity {
 
     /** 外观设置：深浅色 / 配色 / 卡片浓度 */
     private void showAppearance() {
+        currentTab = 6;
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
         contentArea.removeAllViews();
         ScrollView sv = new ScrollView(this);
         LinearLayout col = column();
@@ -995,7 +1091,7 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setBackground(roundRect(CARD, 22, 0));
         back.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        back.setOnClickListener(v -> showSettings());
+        back.setOnClickListener(v -> showHome());
         head.addView(back);
 
         TextView title = new TextView(this);
@@ -1092,6 +1188,10 @@ public class MainActivity extends Activity {
         seek.setProgress(Math.max(0, card - 4));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(40), 1f);
         seek.setLayoutParams(slp);
+        try {
+            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(BLUE));
+            seek.setThumbTintList(android.content.res.ColorStateList.valueOf(BLUE));
+        } catch (Throwable ignored) {}
         cardRow.addView(seek);
 
         final TextView cardVal = new TextView(this);
@@ -1140,7 +1240,7 @@ public class MainActivity extends Activity {
         v.setText(text);
         v.setTextSize(13);
         v.setGravity(Gravity.CENTER);
-        v.setTextColor(selected ? Color.parseColor("#06211E") : TXT_MAIN);
+        v.setTextColor(selected ? onAccent() : TXT_MAIN);
         v.setBackground(roundRect(selected ? BLUE : CARD, 12, 0));
         if (selected) v.setTypeface(Typeface.DEFAULT_BOLD);
         return v;
@@ -1272,6 +1372,9 @@ public class MainActivity extends Activity {
     /** 快递页 */
     private void showExpress() {
         currentTab = 3;
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         contentArea.removeAllViews();
 
@@ -1354,7 +1457,7 @@ public class MainActivity extends Activity {
                 for (int k = 0; k < chipViews.length; k++) {
                     TextView c = chipViews[k];
                     boolean on = (k == idx);
-                    c.setTextColor(on ? Color.parseColor("#06211E") : TXT_MAIN);
+                    c.setTextColor(on ? onAccent() : TXT_MAIN);
                     c.setBackground(roundRect(on ? BLUE : CARD, 12, 0));
                 }
             });
@@ -1420,7 +1523,7 @@ public class MainActivity extends Activity {
         TextView go = new TextView(this);
         go.setText("打开");
         go.setTextSize(13);
-        go.setTextColor(Color.parseColor("#06211E"));
+        go.setTextColor(onAccent());
         go.setGravity(Gravity.CENTER);
         go.setBackground(roundRect(BLUE, 14, 0));
         go.setPadding(dp(16), dp(7), dp(16), dp(7));
@@ -1478,40 +1581,58 @@ public class MainActivity extends Activity {
         loading.setPadding(0, dp(10), 0, 0);
         box.addView(loading);
 
-        final String[] codes = "auto".equals(com)
-                ? new String[]{"shunfeng", "zhongtong", "yuantong", "yunda", "shentong", "jd", "jtexpress", "ems"}
-                : new String[]{com};
-
         new Thread(() -> {
             String okCom = null;
+            String okName = null;
             org.json.JSONArray data = null;
             int state = -1;
-            for (String c : codes) {
+
+            // 自动识别：先用快递100的单号识别接口拿候选公司（覆盖冷门快递），
+            // 再按候选顺序查物流；识别失败时回落到内置常用公司列表。
+            java.util.LinkedHashMap<String, String> codes = new java.util.LinkedHashMap<>();
+            if ("auto".equals(com)) {
+                try {
+                    String au = "https://www.kuaidi100.com/autonumber/autoComNum?resultv2=1&text="
+                            + java.net.URLEncoder.encode(no, "UTF-8");
+                    org.json.JSONObject ajo = new org.json.JSONObject(httpGetText(au));
+                    org.json.JSONArray auto = ajo.optJSONArray("auto");
+                    if (auto != null) {
+                        for (int i = 0; i < auto.length(); i++) {
+                            org.json.JSONObject a = auto.optJSONObject(i);
+                            if (a == null) continue;
+                            String c = a.optString("comCode", "");
+                            if (!c.isEmpty() && !codes.containsKey(c)) {
+                                codes.put(c, a.optString("name", c));
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+                String[][] fallback = {
+                        {"shunfeng", "顺丰"}, {"zhongtong", "中通"}, {"yuantong", "圆通"},
+                        {"yunda", "韵达"}, {"shentong", "申通"}, {"jd", "京东"},
+                        {"jtexpress", "极兔"}, {"ems", "邮政EMS"}, {"youzhengguonei", "邮政快递包裹"},
+                };
+                for (String[] f : fallback) {
+                    if (!codes.containsKey(f[0])) codes.put(f[0], f[1]);
+                }
+            } else {
+                codes.put(com, com);
+            }
+
+            for (java.util.Map.Entry<String, String> e : codes.entrySet()) {
+                String c = e.getKey();
                 try {
                     String u = "https://www.kuaidi100.com/query?type=" + c
                             + "&postid=" + java.net.URLEncoder.encode(no, "UTF-8")
                             + "&temp=" + Math.random();
-                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
-                            new java.net.URL(u).openConnection();
-                    conn.setRequestProperty("User-Agent",
-                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36");
-                    conn.setRequestProperty("Referer", "https://www.kuaidi100.com/");
-                    conn.setConnectTimeout(10000);
-                    conn.setReadTimeout(10000);
-                    java.io.BufferedReader br = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    conn.disconnect();
-
-                    org.json.JSONObject jo = new org.json.JSONObject(sb.toString());
+                    org.json.JSONObject jo = new org.json.JSONObject(httpGetText(u));
                     org.json.JSONArray arr = jo.optJSONArray("data");
                     if (arr != null && arr.length() > 0) {
-                        String first = arr.optJSONObject(0).optString("context", "");
+                        org.json.JSONObject firstObj = arr.optJSONObject(0);
+                        String first = firstObj == null ? "" : firstObj.optString("context", "");
                         if (!first.contains("查无结果")) {
                             okCom = c;
+                            okName = e.getValue();
                             data = arr;
                             state = jo.optInt("state", 0);
                             break;
@@ -1521,13 +1642,36 @@ public class MainActivity extends Activity {
             }
 
             final String fc = okCom;
+            final String fn = okName;
             final org.json.JSONArray fd = data;
             final int fs = state;
-            ui.post(() -> renderExpress(box, no, fc, fd, fs));
+            ui.post(() -> renderExpress(box, no, fc, fn, fd, fs));
         }).start();
     }
 
-    private void renderExpress(LinearLayout box, String no, String com,
+    /** 快递100 的 GET 请求（统一 UA / Referer / 超时） */
+    private String httpGetText(String url) throws Exception {
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                new java.net.URL(url).openConnection();
+        conn.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36");
+        conn.setRequestProperty("Referer", "https://www.kuaidi100.com/");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(10000);
+        int code = conn.getResponseCode();
+        java.io.InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        if (in == null) { conn.disconnect(); return ""; }
+        java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(in, "UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = br.readLine()) != null) sb.append(line);
+        br.close();
+        conn.disconnect();
+        return sb.toString();
+    }
+
+    private void renderExpress(LinearLayout box, String no, String com, String name,
                                org.json.JSONArray data, int state) {
         box.removeAllViews();
 
@@ -1543,7 +1687,7 @@ public class MainActivity extends Activity {
 
         String[] comName = {"顺丰", "中通", "圆通", "韵达", "申通", "京东", "极兔", "邮政EMS"};
         String[] comCode = {"shunfeng", "zhongtong", "yuantong", "yunda", "shentong", "jd", "jtexpress", "ems"};
-        String shown = com;
+        String shown = (name != null && !name.isEmpty()) ? name : com;
         for (int i = 0; i < comCode.length; i++) {
             if (comCode[i].equals(com)) { shown = comName[i]; break; }
         }
@@ -1708,6 +1852,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确定退出", (d, w) -> {
                     try { stopService(new Intent(this, SignService.class)); } catch (Exception ignored) {}
+                    Api.logoutAuth();
                     getSharedPreferences("cfg", MODE_PRIVATE).edit().clear().apply();
                     user = ""; pass = "";
                     api = new Api();
@@ -1731,7 +1876,16 @@ public class MainActivity extends Activity {
     // ═══════════ 学习通（原生） ═══════════
 
     private void showLearn() {
+        cxBack.clear();
+        renderLearnRoot();
+    }
+
+    /** 渲染学习通根页面（我的课程 / 登录），不动返回栈 */
+    private void renderLearnRoot() {
         currentTab = 2;
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         refreshNav();
         contentArea.removeAllViews();
@@ -1741,6 +1895,16 @@ public class MainActivity extends Activity {
 
         if (cxApi.loggedIn()) showCxCourses(); else showCxLogin();
         refreshNav();
+    }
+
+    /** 学习通返回上一级：没有上一级时回首页 */
+    private void goCxBack() {
+        if (!cxBack.isEmpty()) {
+            Runnable prev = cxBack.pop();
+            prev.run();
+        } else {
+            switchTab(0);
+        }
     }
 
     private void showCxLogin() {
@@ -1833,6 +1997,7 @@ public class MainActivity extends Activity {
         t.setTextSize(22);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(TXT_MAIN);
+        t.setPadding(dp(12), 0, 0, 0);
         head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView scan = new TextView(this);
@@ -2184,7 +2349,7 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setBackground(roundRect(CARD, 20, 0));
         back.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
-        back.setOnClickListener(v -> showLearn());
+        back.setOnClickListener(v -> goCxBack());
         head.addView(back);
 
         TextView t = new TextView(this);
@@ -2358,7 +2523,11 @@ public class MainActivity extends Activity {
         arrow.setTextColor(TXT_SUB);
         card.addView(arrow);
 
-        card.setOnClickListener(v -> showCxTasks(c));
+        card.setOnClickListener(v -> {
+            final CxApi.Course course = c;
+            cxBack.push(() -> renderLearnRoot());
+            showCxTasks(course);
+        });
         return card;
     }
 
@@ -2381,7 +2550,7 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setBackground(roundRect(CARD, 20, 0));
         back.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
-        back.setOnClickListener(v -> showLearn());
+        back.setOnClickListener(v -> goCxBack());
         head.addView(back);
 
         TextView t = new TextView(this);
@@ -2399,7 +2568,10 @@ public class MainActivity extends Activity {
         web.setTextSize(12);
         web.setTextColor(BLUE);
         web.setPadding(dp(8), dp(6), dp(2), dp(6));
-        web.setOnClickListener(v -> openCxCourse(c));
+        web.setOnClickListener(v -> {
+            cxBack.push(() -> showCxTasks(c));
+            openCxCourse(c);
+        });
         head.addView(web);
         col.addView(head);
 
@@ -2410,7 +2582,10 @@ public class MainActivity extends Activity {
         fixed.setPadding(0, dp(4), 0, dp(4));
 
         fixed.addView(fixedEntry("\uD83D\uDCAC", "讨论", Color.parseColor("#3FD9C4"),
-                v -> openDiscussion(c)));
+                v -> {
+                    cxBack.push(() -> showCxTasks(c));
+                    openDiscussion(c);
+                }));
         View line1 = new View(this);
         LinearLayout.LayoutParams l1p = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
@@ -2420,7 +2595,10 @@ public class MainActivity extends Activity {
         fixed.addView(line1);
 
         fixed.addView(fixedEntry("\uD83D\uDCDD", "作业", Color.parseColor("#3FD9C4"),
-                v -> showCxWork(c)));
+                v -> {
+                    cxBack.push(() -> showCxTasks(c));
+                    showCxWork(c);
+                }));
         View line2 = new View(this);
         LinearLayout.LayoutParams l2p = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
@@ -2429,7 +2607,10 @@ public class MainActivity extends Activity {
         line2.setBackgroundColor(STROKE);
         fixed.addView(line2);
         fixed.addView(fixedEntry("\uD83D\uDCDD", "考试", Color.parseColor("#E8452B"),
-                v -> showCxExams(c)));
+                v -> {
+                    cxBack.push(() -> showCxTasks(c));
+                    showCxExams(c);
+                }));
 
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2627,7 +2808,10 @@ public class MainActivity extends Activity {
         arrow.setTextColor(TXT_SUB);
         row.addView(arrow);
 
-        row.setOnClickListener(v -> openCxCourse(course));
+        row.setOnClickListener(v -> {
+            cxBack.push(() -> showCxTasks(course));
+            openCxCourse(course);
+        });
         // 分隔线
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -2667,7 +2851,7 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setBackground(roundRect(CARD, 20, 0));
         back.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
-        back.setOnClickListener(v -> showLearn());
+        back.setOnClickListener(v -> goCxBack());
         head.addView(back);
 
         TextView t = new TextView(this);
@@ -2685,7 +2869,10 @@ public class MainActivity extends Activity {
         workBtn.setTextSize(12);
         workBtn.setTextColor(BLUE);
         workBtn.setPadding(dp(10), dp(6), dp(2), dp(6));
-        workBtn.setOnClickListener(v -> showCxWork(c));
+        workBtn.setOnClickListener(v -> {
+            cxBack.push(() -> openCxCourse(c));
+            showCxWork(c);
+        });
         head.addView(workBtn);
         col.addView(head);
 
@@ -2733,6 +2920,7 @@ public class MainActivity extends Activity {
             }
         });
         wv.setWebChromeClient(new WebChromeClient());
+        webViewRef = wv;
         wv.loadUrl(cxApi.courseUrl(c));
         col.addView(wv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -2758,7 +2946,7 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setBackground(roundRect(CARD, 20, 0));
         back.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
-        back.setOnClickListener(v -> showCxTasks(c));
+        back.setOnClickListener(v -> goCxBack());
         head.addView(back);
 
         TextView t = new TextView(this);
@@ -2873,7 +3061,7 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setBackground(roundRect(CARD, 20, 0));
         back.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
-        back.setOnClickListener(v -> showCxTasks(c));
+        back.setOnClickListener(v -> goCxBack());
         head.addView(back);
 
         TextView t = new TextView(this);
@@ -2975,6 +3163,9 @@ public class MainActivity extends Activity {
 
     private void showHomeInner() {
         currentTab = 0;
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         refreshNav();
         contentArea.removeAllViews();
@@ -2996,12 +3187,14 @@ public class MainActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(menuButton());
 
         TextView title = new TextView(this);
         title.setText("首页");
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(TXT_MAIN);
+        title.setPadding(dp(12), 0, 0, 0);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView hint = new TextView(this);
@@ -3066,6 +3259,7 @@ public class MainActivity extends Activity {
         todayList.setOrientation(LinearLayout.VERTICAL);
         todayList.setPadding(0, dp(10), 0, 0);
         todayCard.addView(todayList);
+        homeTodayBox = todayList;
 
         col.addView(todayCard);
 
@@ -3142,6 +3336,11 @@ public class MainActivity extends Activity {
                 box.addView(e);
                 return;
             }
+            // 先更新顶部周次（无论今天有没有课都要更新）
+            if (weekBtn != null) {
+                weekBtn.setText(curWeekNo > 0 ? (" 第" + curWeekNo + "周") : "");
+            }
+
             if (data.isEmpty()) {
                 TextView e = new TextView(this);
                 e.setText("今天没有课");
@@ -3151,15 +3350,14 @@ public class MainActivity extends Activity {
                 box.addView(e);
                 return;
             }
-            // 更新顶部周次
-            if (weekBtn != null) {
-                weekBtn.setText(curWeekNo > 0 ? (" 第" + curWeekNo + "周") : "");
-            }
+
+            // 当前时间（分钟），用于「现在」时间线的位置与下课判断
+            java.util.Calendar nowCal = java.util.Calendar.getInstance();
+            int nowMin = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60
+                    + nowCal.get(java.util.Calendar.MINUTE);
 
             // 判断今天的课是否都上完了
             try {
-                java.util.Calendar now = java.util.Calendar.getInstance();
-                int nowMin = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE);
                 String lastEnd = "";
                 if (!data.isEmpty()) {
                     String t = data.get(data.size() - 1)[2];
@@ -3180,29 +3378,12 @@ public class MainActivity extends Activity {
             final LinearLayout courseList = new LinearLayout(this);
             courseList.setOrientation(LinearLayout.VERTICAL);
 
-            // 用自定义 Drawable 在列表背景画竖线（绝对连续，不受行高影响）
-            final int axisColor = isDark ? 0xFFFFFFFF : 0xFF000000;
-            final int axisX = dp(46 + 8 + 5);
-            final int axisTop = dp(22);
-            final int axisBottom = dp(34);
-            courseList.setBackground(new android.graphics.drawable.Drawable() {
-                private final android.graphics.Paint paint = new android.graphics.Paint();
-                @Override public void draw(android.graphics.Canvas canvas) {
-                    paint.setColor(axisColor);
-                    paint.setStrokeWidth(dp(2));
-                    float x = axisX;
-                    float top = axisTop;
-                    float bottom = getBounds().height() - axisBottom;
-                    if (bottom > top) canvas.drawLine(x, top, x, bottom, paint);
-                }
-                @Override public void setAlpha(int alpha) {}
-                @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
-                @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-            });
+            // 不画贯穿竖线，只保留每个课程前的圆点
 
             timelineWrap.addView(courseList);
             box.addView(timelineWrap);
 
+            boolean nowInserted = false;
             for (int i = 0; i < data.size(); i++) {
                 String[] c = data.get(i);
                 String timeStr = c[2] == null ? "" : c[2].trim();
@@ -3211,6 +3392,13 @@ public class MainActivity extends Activity {
                 if (dash > 0) {
                     tStart = timeStr.substring(0, dash).trim();
                     tEnd = timeStr.substring(dash + 1).trim();
+                }
+                // 「现在」线：插在第一门尚未结束的课之前；
+                // 正在上的课也算在其后（即线在该节课上方），全部结束则放到最后一门之后。
+                int endMin = parseHHMM(tEnd);
+                if (!nowInserted && endMin > 0 && nowMin < endMin) {
+                    courseList.addView(nowLine());
+                    nowInserted = true;
                 }
 
                 LinearLayout row = new LinearLayout(this);
@@ -3278,18 +3466,10 @@ public class MainActivity extends Activity {
                     mid.addView(rm);
                 }
                 row.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                box.addView(row);
-
-                // 在「已经过去的课」和「还没上的课」之间插一条「现在」线
-                boolean isLast = (i == data.size() - 1);
-                if (!isLast) {
-                    String nextStart = data.get(i + 1)[2] == null ? "" : data.get(i + 1)[2].trim();
-                    int nd = nextStart.indexOf('-');
-                    String nextT = nd > 0 ? nextStart.substring(0, nd).trim() : nextStart;
-                    if (isNowBetween(tEnd, nextT)) {
-                        courseList.addView(nowLine());
-                    }
-                }
+                courseList.addView(row);
+            }
+            if (!nowInserted) {
+                courseList.addView(nowLine());
             }
 
             // 明天第一节
@@ -3361,7 +3541,30 @@ public class MainActivity extends Activity {
             }
     }
 
+    /** 单独刷新当前周（不管课表有没有缓存） */
+    private void refreshCurrentWeek() {
+        new Thread(() -> {
+            try {
+                if (api == null) api = new Api();
+                if (!api.hasToken()) return;              // 不再自动登录
+                JSONObject wk = api.currentWeek().optJSONObject("data");
+                if (wk == null) return;
+                final int w = wk.optInt("week", 0);
+                if (w <= 0) return;
+                curWeekNo = w;
+                ui.post(() -> {
+                    if (weekBtn != null) {
+                        weekBtn.setText(" 第" + w + "周");
+                    }
+                });
+            } catch (Throwable ignored) {}
+        }).start();
+    }
+
     private void fillTodayCourses(final LinearLayout box, final int dayIdx) {
+        // 周次每次都单独刷新（很轻，不受课表缓存影响）
+        refreshCurrentWeek();
+
         // 缓存命中：主线程直接渲染，不发请求（必须在 new Thread 之前！）
         if (todayCoursesCache != null && cachedDayIdx == dayIdx) {
             renderTodayCourses(box, todayCoursesCache, tomorrowCache, null);
@@ -3374,7 +3577,10 @@ public class MainActivity extends Activity {
             String tomorrowInfo = null;
             try {
                 if (api == null) api = new Api();
-                if (!api.hasToken()) api.login(user, pass);
+                if (!api.hasToken()) {                     // 不再自动登录
+                    ui.post(() -> renderTodayCourses(box, list, null, "登录已失效，请重新打开应用"));
+                    return;
+                }
 
                 JSONObject wk = api.currentWeek().optJSONObject("data");
                 if (wk == null) { err = "读取周次失败"; }
@@ -3671,6 +3877,9 @@ public class MainActivity extends Activity {
             final boolean examItem = isExam;
             card.setOnClickListener(v -> {
                 switchTab(2);
+                cxBack.push(() -> {
+                    if (currentTab != 0) switchTab(0);
+                });
                 if (examItem) showCxExams(course); else showCxWork(course);
             });
             box.addView(card);
@@ -3681,6 +3890,9 @@ public class MainActivity extends Activity {
 
     private void showSchedule() {
         currentTab = 1;
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         refreshNav();
         contentArea.removeAllViews();
@@ -3821,7 +4033,7 @@ public class MainActivity extends Activity {
         TextView tip = new TextView(this);
         tip.setText("下拉可刷新");
         tip.setTextSize(11);
-        tip.setTextColor(Color.parseColor("#B9C2D0"));
+        tip.setTextColor(TXT_SUB);
         labelRow.addView(tip);
         mainCard.addView(labelRow);
 
@@ -3861,7 +4073,7 @@ public class MainActivity extends Activity {
                 case android.view.MotionEvent.ACTION_CANCEL:
                     if (pullHint.getVisibility() == View.VISIBLE) {
                         pullHint.setVisibility(View.GONE);
-                        api = new Api();
+                        allCourses.clear();      // 清缓存，刷新才真的重新拉数据
                         toast("刷新中…");
                         showSchedule();
                     }
@@ -3968,10 +4180,10 @@ public class MainActivity extends Activity {
             boolean today = (ms == dayStartOf(System.currentTimeMillis()));
             if (sel) {
                 cell.setBackground(roundRect(BLUE, 12, 0));
-                if (wd != null) wd.setTextColor(Color.parseColor("#06211E"));
-                if (ddv != null) ddv.setTextColor(Color.parseColor("#06211E"));
+                if (wd != null) wd.setTextColor(onAccent());
+                if (ddv != null) ddv.setTextColor(onAccent());
             } else if (today) {
-                cell.setBackground(roundRect(Color.parseColor("#1F3FD9C4"), 12, 0));
+                cell.setBackground(roundRect(withAlpha(BLUE, 0.12f), 12, 0));
                 if (wd != null) wd.setTextColor(BLUE);
                 if (ddv != null) ddv.setTextColor(BLUE);
             } else {
@@ -4015,7 +4227,7 @@ public class MainActivity extends Activity {
             LinearLayout wrap = new LinearLayout(this);
             wrap.setOrientation(LinearLayout.HORIZONTAL);
             wrap.setGravity(Gravity.CENTER_VERTICAL);
-            wrap.setBackground(roundRect(Color.parseColor("#0DFFFFFF"), 12, 0));
+            wrap.setBackground(roundRect(isDark ? 0x14FFFFFF : Color.WHITE, 12, 0));
             LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             wlp.setMargins(0, dp(3), 0, dp(3));
@@ -4073,7 +4285,7 @@ public class MainActivity extends Activity {
                 st.setTextColor(GREEN);
             } else if (isToday && begin > 0 && nowMs < begin) {
                 st.setText("—");
-                st.setTextColor(Color.parseColor("#C5CCD8"));
+                st.setTextColor(TXT_SUB);
             } else if (isToday && begin > 0 && nowMs >= begin && nowMs <= end) {
                 // 窗口内：可点击签到
                 st.setText("立即签到");
@@ -4092,10 +4304,10 @@ public class MainActivity extends Activity {
                 continue;
             } else if (isToday && begin > 0) {
                 st.setText("未签到");
-                st.setTextColor(Color.parseColor("#E8890C"));
+                st.setTextColor(ORANGE);
             } else {
                 st.setText("—");
-                st.setTextColor(Color.parseColor("#C5CCD8"));
+                st.setTextColor(TXT_SUB);
             }
             st.setPadding(dp(8), 0, 0, 0);
             row.addView(st);
@@ -4115,14 +4327,10 @@ public class MainActivity extends Activity {
         loading = true;
         new Thread(() -> {
             try {
-                if (!api.hasToken()) {
-                    JSONObject r = api.login(user, pass);
-                    JSONObject d = r.optJSONObject("data");
-                    if (d == null || d.optString("access_token", "").isEmpty()) {
-                        ui.post(() -> head.setText("登录失败：" + r.optString("msg")));
-                        loading = false;
-                        return;
-                    }
+                if (!api.hasToken()) {                     // 不再自动登录
+                    ui.post(() -> head.setText("登录已失效，请重新打开应用"));
+                    loading = false;
+                    return;
                 }
                 JSONObject wk = api.currentWeek().optJSONObject("data");
                 String sid = wk.optString("semesterId");
@@ -4297,8 +4505,8 @@ public class MainActivity extends Activity {
                 ui.post(() -> {
                     if (ok) {
                         toast("签到成功：" + course);
-                        api = new Api();
-                        showSchedule();          // 刷新页面
+                        allCourses.clear();      // 清掉课表缓存，强制重新拉取签到状态
+                        showSchedule();          // 重新加载
                     } else {
                         toast("签到失败：" + msg);
                     }
@@ -4323,14 +4531,33 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (drawerOpen || drawerDragging || drawerProgress > 0.01f) {
+            closeDrawer();
+            return;
+        }
         // 内嵌网页能后退 → 先网页后退
-        if (webViewRef != null && webViewRef.getParent() != null && webViewRef.canGoBack()) {
+        if (webViewRef != null && webViewRef.isAttachedToWindow() && webViewRef.canGoBack()) {
             webViewRef.goBack();
             return;
         }
         // 学习通原生 WebView 能后退 → 后退
-        if (learnView != null && learnView.getParent() != null && learnView.canGoBack()) {
+        if (learnView != null && learnView.isAttachedToWindow() && learnView.canGoBack()) {
             learnView.goBack();
+            return;
+        }
+        // 学习通子页面 → 返回上一级
+        if (currentTab == 2 && !cxBack.isEmpty()) {
+            cxBack.pop().run();
+            return;
+        }
+        // 设置子页（关于 / 外观）→ 回设置
+        if (settingsSubPage) {
+            showSettings();
+            return;
+        }
+        // 登录页：返回直接退出，不跳过登录进首页
+        if (currentTab == -1) {
+            super.onBackPressed();
             return;
         }
         // 不在首页 → 回首页
@@ -4341,10 +4568,966 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
+    // ═══════════ 左侧菜单抽屉 ═══════════
+
+    private View drawerScrim;
+    private LinearLayout drawerPanel;
+    private ValueAnimator drawerAnim;
+    private float drawerProgress = 0f;
+    private float drawerDownX, drawerDownY, drawerStartProgress;
+    private boolean drawerOpen = false;
+    private boolean drawerDragging = false;
+    private boolean drawerEnabled = false;
+    /** 当前是否在设置子页（关于 / 外观），返回键先回设置 */
+    private boolean settingsSubPage = false;
+    private int drawerWidthPx = 0;
+    private final List<LinearLayout> drawerMenuItems = new ArrayList<>();
+    private final List<Integer> drawerMenuTabs = new ArrayList<>();
+
+    private void buildDrawer() {
+        drawerWidthPx = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(48));
+        drawerScrim = new View(this);
+        drawerScrim.setBackgroundColor(0xFF000000);
+        drawerScrim.setAlpha(0f);
+        drawerScrim.setVisibility(View.GONE);
+        drawerScrim.setOnClickListener(v -> closeDrawer());
+        root.addView(drawerScrim, fullParams());
+
+        drawerPanel = buildDrawerPanel();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.gravity = Gravity.START;
+        drawerPanel.setTranslationX(-drawerWidthPx);
+        drawerPanel.setVisibility(View.GONE);
+        root.addView(drawerPanel, lp);
+    }
+
+    /** 外观设置变化后按当前主题重建抽屉（不改变开关状态与进度）。 */
+    private void rebuildDrawer() {
+        if (root == null || drawerPanel == null) return;
+        boolean visible = drawerProgress > 0.001f;
+        float tx = (drawerProgress - 1f) * (drawerWidthPx + dp(20));
+        root.removeView(drawerPanel);
+        drawerMenuItems.clear();
+        drawerMenuTabs.clear();
+        drawerPanel = buildDrawerPanel();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.gravity = Gravity.START;
+        drawerPanel.setTranslationX(tx);
+        drawerPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
+        root.addView(drawerPanel, lp);
+        refreshDrawerSelection();
+    }
+
+    private TextView menuButton() {
+        TextView b = new TextView(this);
+        b.setText("☰");
+        b.setTextSize(20);
+        b.setTextColor(TXT_MAIN);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(roundRect(CARD, 22, 0));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        b.setOnClickListener(v -> openDrawer());
+        return b;
+    }
+
+    private LinearLayout buildDrawerPanel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(isDark ? 0xFF12151C : 0xFFF7F9FE);
+        bg.setCornerRadii(new float[]{0, 0, dp(24), dp(24), dp(24), dp(24), 0, 0});
+        panel.setBackground(bg);
+        panel.setElevation(dp(16));
+        panel.setPadding(dp(14), dp(18), dp(14), dp(14));
+        panel.setClickable(true);
+
+        // 品牌区
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.HORIZONTAL);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        brand.setPadding(dp(6), 0, dp(6), dp(16));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo_circle);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        brand.addView(logo);
+        LinearLayout brandTxt = new LinearLayout(this);
+        brandTxt.setOrientation(LinearLayout.VERTICAL);
+        brandTxt.setPadding(dp(10), 0, 0, 0);
+        TextView bn = new TextView(this);
+        bn.setText("智慧校园");
+        bn.setTextSize(18);
+        bn.setTypeface(Typeface.DEFAULT_BOLD);
+        bn.setTextColor(TXT_MAIN);
+        brandTxt.addView(bn);
+        TextView bs = new TextView(this);
+        bs.setText("玉林职业技术学院");
+        bs.setTextSize(11);
+        bs.setTextColor(TXT_SUB);
+        brandTxt.addView(bs);
+        brand.addView(brandTxt);
+        panel.addView(brand);
+
+        // 菜单项：底部导航的选项 + 电费 + 外观设置
+        int[] tabs = {0, 1, 2, 3, 5, 6};
+        String[] icons = {"🏠", "📅", "📚", "📦", "⚡", "🎨"};
+        String[] labels = {"首页", "课表", "学习通", "快递", "电费", "外观设置"};
+        for (int i = 0; i < tabs.length; i++) {
+            final int tab = tabs[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(13), dp(14), dp(13));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.setMargins(0, 0, 0, dp(4));
+            row.setLayoutParams(rlp);
+            row.setClickable(true);
+            TextView ic = new TextView(this);
+            ic.setText(icons[i]);
+            ic.setTextSize(16);
+            ic.setGravity(Gravity.CENTER);
+            row.addView(ic, new LinearLayout.LayoutParams(
+                    dp(32), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView lb = new TextView(this);
+            lb.setText(labels[i]);
+            lb.setTextSize(15);
+            lb.setTextColor(TXT_MAIN);
+            row.addView(lb);
+            row.setOnClickListener(v -> {
+                if (currentTab == tab) {
+                    // 已在同一 tab（例如学习通子页）时也回到该页根页面
+                    if (tab == 0) showHome();
+                    else if (tab == 1) showSchedule();
+                    else if (tab == 2) showLearn();
+                    else if (tab == 3) showExpress();
+                    else if (tab == 5) showElectricity();
+                    else if (tab == 6) showAppearance();
+                    else showSettings();
+                } else {
+                    switchTab(tab);
+                }
+                closeDrawer();
+            });
+            drawerMenuItems.add(row);
+            drawerMenuTabs.add(tab);
+            panel.addView(row);
+        }
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        panel.addView(spacer);
+
+        // 底部：本机状态 + 右下角设置齿轮
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(dp(8), dp(8), dp(2), dp(2));
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView it = new TextView(this);
+        it.setText("● 本机");
+        it.setTextSize(13);
+        it.setTextColor(GREEN);
+        info.addView(it);
+        TextView is = new TextView(this);
+        is.setText("智慧校园 · 运行中");
+        is.setTextSize(11);
+        is.setTextColor(TXT_SUB);
+        info.addView(is);
+        bottom.addView(info, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView gear = new ImageView(this);
+        gear.setImageResource(R.drawable.ic_settings_outline);
+        gear.setColorFilter(TXT_MAIN);
+        gear.setBackground(roundRect(isDark ? 0xFF1F2430 : 0xFFFFFFFF, 22, 0));
+        gear.setPadding(dp(10), dp(10), dp(10), dp(10));
+        gear.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        gear.setClickable(true);
+        gear.setOnClickListener(v -> {
+            closeDrawer();
+            showSettings();
+        });
+        bottom.addView(gear);
+
+        panel.addView(bottom);
+        return panel;
+    }
+
+    private void refreshDrawerSelection() {
+        for (int i = 0; i < drawerMenuItems.size(); i++) {
+            boolean sel = i < drawerMenuTabs.size() && drawerMenuTabs.get(i) == currentTab;
+            LinearLayout row = drawerMenuItems.get(i);
+            row.setBackground(sel
+                    ? roundRect(withAlpha(BLUE, isDark ? 0.22f : 0.12f), 16, 0) : null);
+            for (int c = 0; c < row.getChildCount(); c++) {
+                View v = row.getChildAt(c);
+                if (v instanceof TextView) {
+                    ((TextView) v).setTextColor(sel ? BLUE : TXT_MAIN);
+                }
+            }
+        }
+    }
+
+    private void applyDrawerProgress(float p) {
+        drawerProgress = Math.max(0f, Math.min(1f, p));
+        if (drawerPanel == null) return;
+        boolean vis = drawerProgress > 0.001f;
+        drawerPanel.setVisibility(vis ? View.VISIBLE : View.GONE);
+        drawerScrim.setVisibility(vis ? View.VISIBLE : View.GONE);
+        drawerPanel.setTranslationX((drawerProgress - 1f) * (drawerWidthPx + dp(20)));
+        drawerScrim.setAlpha(drawerProgress * 0.35f);
+    }
+
+    private void openDrawer() {
+        if (!drawerEnabled || drawerPanel == null) return;
+        animateDrawer(1f, 240);
+    }
+
+    private void closeDrawer() {
+        if (drawerPanel == null) return;
+        animateDrawer(0f, 200);
+    }
+
+    private void animateDrawer(float target, int duration) {
+        if (drawerAnim != null) drawerAnim.cancel();
+        drawerOpen = target > 0.5f;
+        if (drawerOpen) refreshDrawerSelection();
+        ValueAnimator a = ValueAnimator.ofFloat(drawerProgress, target);
+        a.setDuration(duration);
+        a.setInterpolator(new DecelerateInterpolator());
+        a.addUpdateListener(anim -> applyDrawerProgress((Float) anim.getAnimatedValue()));
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (drawerProgress <= 0.001f && drawerPanel != null) {
+                    drawerPanel.setVisibility(View.GONE);
+                    drawerScrim.setVisibility(View.GONE);
+                }
+            }
+        });
+        drawerAnim = a;
+        a.start();
+    }
+
+    private void cancelChildTouch(MotionEvent ev) {
+        MotionEvent cancel = MotionEvent.obtain(ev);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(cancel);
+        cancel.recycle();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (drawerPanel != null) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    drawerDownX = ev.getRawX();
+                    drawerDownY = ev.getRawY();
+                    drawerDragging = false;
+                    drawerStartProgress = drawerProgress;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (drawerEnabled) {
+                        float dx = ev.getRawX() - drawerDownX;
+                        float dy = ev.getRawY() - drawerDownY;
+                        if (!drawerDragging) {
+                            if (!drawerOpen && drawerProgress < 0.01f
+                                    && dx > dp(24) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                                if (drawerAnim != null) drawerAnim.cancel();
+                                drawerDragging = true;
+                                drawerStartProgress = 0f;
+                                cancelChildTouch(ev);
+                                refreshDrawerSelection();
+                            } else if (drawerOpen && dx < -dp(24)
+                                    && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                                if (drawerAnim != null) drawerAnim.cancel();
+                                drawerDragging = true;
+                                drawerStartProgress = drawerProgress;
+                                cancelChildTouch(ev);
+                            }
+                        }
+                        if (drawerDragging) {
+                            applyDrawerProgress(drawerStartProgress
+                                    + dx / Math.max(1, drawerWidthPx));
+                            return true;
+                        }
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (drawerDragging) {
+                        drawerDragging = false;
+                        float dx = ev.getRawX() - drawerDownX;
+                        if (drawerProgress >= 0.5f || (dx > dp(40) && drawerProgress > 0.15f)) {
+                            animateDrawer(1f, 200);
+                        } else {
+                            animateDrawer(0f, 180);
+                        }
+                        return true;
+                    }
+                    break;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    // ═══════════ 电费 ═══════════
+
+    private static final String ELEC_ROOM_NO = "elec_room_no";
+    private static final String ELEC_ROOM_NAME = "elec_room_name";
+    private static final String ELEC_ROOM_FULL = "elec_room_full";
+    private static final String ELEC_METER_ID = "elec_meter_id";
+
+    private LinearLayout elecBody;
+    private LinearLayout elecChartBox;
+    private TextView elecPill;
+    private TextView elecHint;
+    private List<ElectricityApi.Day> elecDays = new ArrayList<>();
+    private int elecSelected = 0;
+    private String elecUnit = "度";
+    private String elecFirstDate = "";
+    private String elecLastDate = "";
+
+    /** 电费页：顶部标题 + 刷新，正文根据是否选过房间显示看板或选房流程。 */
+    private void showElectricity() {
+        cxBack.clear();
+        settingsSubPage = false;
+        drawerEnabled = true;
+        contentArea.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = column();
+        col.setPadding(dp(16), dp(24), dp(16), dp(24));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText("电费");
+        title.setTextSize(22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(BLUE);
+        title.setPadding(dp(4), 0, 0, 0);
+        head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        elecHint = new TextView(this);
+        elecHint.setText("下拉刷新");
+        elecHint.setTextSize(11);
+        elecHint.setTextColor(TXT_SUB);
+        elecHint.setPadding(0, 0, dp(4), 0);
+        head.addView(elecHint);
+        col.addView(head);
+
+        elecBody = column();
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0, dp(16), 0, 0);
+        elecBody.setLayoutParams(blp);
+        col.addView(elecBody);
+
+        sv.addView(col);
+        contentArea.addView(sv, fullParams());
+
+        // 下拉刷新
+        final float[] startY = {0};
+        final boolean[] pulled = {false};
+        sv.setOnTouchListener((v, e) -> {
+            int act = e.getAction();
+            if (act == MotionEvent.ACTION_DOWN) {
+                startY[0] = e.getY();
+                pulled[0] = false;
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                if (startY[0] > 0 && sv.getScrollY() == 0) {
+                    float dy = e.getY() - startY[0];
+                    if (dy > 60 && elecHint != null) {
+                        elecHint.setText(dy > 180 ? "松开刷新" : "继续下拉");
+                        elecHint.setTextColor(dy > 180 ? BLUE : TXT_SUB);
+                        if (dy > 180) pulled[0] = true;
+                    }
+                }
+            } else if (act == MotionEvent.ACTION_UP
+                    || act == MotionEvent.ACTION_CANCEL) {
+                if (pulled[0]) {
+                    pulled[0] = false;
+                    if (elecHint != null) {
+                        elecHint.setText("刷新中…");
+                        elecHint.setTextColor(BLUE);
+                    }
+                    elecBody.removeAllViews();
+                    elecBody.addView(elecLoading("正在刷新…"));
+                    renderElectricity(true);
+                    return true;
+                }
+                if (elecHint != null) {
+                    elecHint.setText("下拉刷新");
+                    elecHint.setTextColor(TXT_SUB);
+                }
+            }
+            return false;
+        });
+        renderElectricity(true);
+    }
+
+    private void renderElectricity(boolean reload) {
+        if (elecBody == null) return;
+        String meterId = getSharedPreferences("cfg", MODE_PRIVATE)
+                .getString(ELEC_METER_ID, "");
+        elecBody.removeAllViews();
+        if (meterId.isEmpty()) {
+            showElectricRoomPicker();
+            return;
+        }
+        elecBody.addView(elecLoading("正在查询电费…"));
+        new Thread(() -> {
+            try {
+                final ElectricityApi.Report rep = ElectricityApi.fetch(meterId);
+                ui.post(() -> {
+                    if (elecBody != null) showElectricDashboard(rep);
+                });
+            } catch (Throwable e) {
+                final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
+                ui.post(() -> {
+                    if (elecBody != null) showElectricError(msg);
+                });
+            }
+        }).start();
+    }
+
+    private TextView elecLoading(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(14);
+        t.setTextColor(TXT_SUB);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(48), 0, dp(48));
+        return t;
+    }
+
+    private void showElectricError(String msg) {
+        if (elecBody == null) return;
+        if (elecHint != null) {
+            elecHint.setText("下拉刷新");
+            elecHint.setTextColor(TXT_SUB);
+        }
+        elecBody.removeAllViews();
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(roundRect(CARD, 22, 0));
+        c.setPadding(dp(18), dp(20), dp(18), dp(20));
+        TextView t = new TextView(this);
+        t.setText("电费查询失败：" + msg);
+        t.setTextSize(14);
+        t.setTextColor(TXT_MAIN);
+        c.addView(t);
+        TextView retry = new TextView(this);
+        retry.setText("重试");
+        retry.setTextSize(14);
+        retry.setTextColor(BLUE);
+        retry.setPadding(0, dp(12), 0, 0);
+        retry.setOnClickListener(v -> renderElectricity(true));
+        c.addView(retry);
+        TextView change = new TextView(this);
+        change.setText("更换房间");
+        change.setTextSize(14);
+        change.setTextColor(TXT_SUB);
+        change.setPadding(0, dp(10), 0, 0);
+        change.setOnClickListener(v -> { clearElectricRoom(); showElectricRoomPicker(); });
+        c.addView(change);
+        elecBody.addView(c);
+    }
+
+    private void clearElectricRoom() {
+        getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                .remove(ELEC_ROOM_NO).remove(ELEC_ROOM_NAME)
+                .remove(ELEC_ROOM_FULL).remove(ELEC_METER_ID).apply();
+    }
+
+    /** 选房第 1 步：宿舍楼列表。 */
+    private void showElectricRoomPicker() {
+        if (elecBody == null) return;
+        elecBody.removeAllViews();
+        elecBody.addView(elecLoading("正在加载宿舍楼…"));
+        new Thread(() -> {
+            try {
+                final List<ElectricityApi.Building> list = ElectricityApi.buildings();
+                ui.post(() -> {
+                    if (elecBody == null) return;
+                    elecBody.removeAllViews();
+                    TextView hint = new TextView(this);
+                    hint.setText("选择宿舍楼");
+                    hint.setTextSize(13);
+                    hint.setTextColor(TXT_SUB);
+                    hint.setPadding(dp(4), 0, 0, dp(8));
+                    elecBody.addView(hint);
+                    LinearLayout box = new LinearLayout(this);
+                    box.setOrientation(LinearLayout.VERTICAL);
+                    box.setBackground(roundRect(CARD, 18, 0));
+                    box.setPadding(0, dp(4), 0, dp(4));
+                    for (int i = 0; i < list.size(); i++) {
+                        final ElectricityApi.Building b = list.get(i);
+                        if (i > 0) box.addView(divider());
+                        box.addView(settingRow(b.name, "", true, v -> showElectricFloors(b)));
+                    }
+                    elecBody.addView(box);
+                });
+            } catch (Throwable e) {
+                final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
+                ui.post(() -> { if (elecBody != null) showElectricError(msg); });
+            }
+        }).start();
+    }
+
+    /** 选房第 2 步：楼层（只有一层时直接进房间列表）。 */
+    private void showElectricFloors(ElectricityApi.Building b) {
+        if (b.storys <= 1) {
+            showElectricRooms(b, b.floorBegin);
+            return;
+        }
+        elecBody.removeAllViews();
+        TextView hint = new TextView(this);
+        hint.setText("选择楼层 · " + b.name);
+        hint.setTextSize(13);
+        hint.setTextColor(TXT_SUB);
+        hint.setPadding(dp(4), 0, 0, dp(8));
+        elecBody.addView(hint);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(roundRect(CARD, 18, 0));
+        box.setPadding(0, dp(4), 0, dp(4));
+        for (int i = 0; i < b.storys; i++) {
+            final int floor = b.floorBegin + i;
+            if (i > 0) box.addView(divider());
+            box.addView(settingRow("第 " + floor + " 层", "", true,
+                    v -> showElectricRooms(b, floor)));
+        }
+        elecBody.addView(box);
+    }
+
+    /** 选房第 3 步：房间列表。 */
+    private void showElectricRooms(ElectricityApi.Building b, int floor) {
+        elecBody.removeAllViews();
+        elecBody.addView(elecLoading("正在加载房间…"));
+        new Thread(() -> {
+            try {
+                final List<ElectricityApi.Room> rooms = ElectricityApi.rooms(b.id, floor);
+                ui.post(() -> {
+                    if (elecBody == null) return;
+                    elecBody.removeAllViews();
+                    TextView hint = new TextView(this);
+                    hint.setText("选择房间 · " + b.name);
+                    hint.setTextSize(13);
+                    hint.setTextColor(TXT_SUB);
+                    hint.setPadding(dp(4), 0, 0, dp(8));
+                    elecBody.addView(hint);
+                    if (rooms.isEmpty()) {
+                        TextView empty = new TextView(this);
+                        empty.setText("该楼层暂无房间信息");
+                        empty.setTextSize(14);
+                        empty.setTextColor(TXT_SUB);
+                        elecBody.addView(empty);
+                    } else {
+                        LinearLayout box = new LinearLayout(this);
+                        box.setOrientation(LinearLayout.VERTICAL);
+                        box.setBackground(roundRect(CARD, 18, 0));
+                        box.setPadding(0, dp(4), 0, dp(4));
+                        for (int i = 0; i < rooms.size(); i++) {
+                            final ElectricityApi.Room r = rooms.get(i);
+                            if (i > 0) box.addView(divider());
+                            box.addView(settingRow(r.roomName, "", true,
+                                    v -> chooseElectricRoom(r, b, floor)));
+                        }
+                        elecBody.addView(box);
+                    }
+                    TextView back = new TextView(this);
+                    back.setText("← 返回选择宿舍楼");
+                    back.setTextSize(13);
+                    back.setTextColor(TXT_SUB);
+                    back.setPadding(dp(4), dp(16), 0, 0);
+                    back.setOnClickListener(v -> showElectricRoomPicker());
+                    elecBody.addView(back);
+                });
+            } catch (Throwable e) {
+                final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
+                ui.post(() -> { if (elecBody != null) showElectricError(msg); });
+            }
+        }).start();
+    }
+
+    /** 选房第 4 步：取电表并保存，随后直接查询。 */
+    private void chooseElectricRoom(ElectricityApi.Room r, ElectricityApi.Building b, int floor) {
+        elecBody.removeAllViews();
+        elecBody.addView(elecLoading("正在读取电表…"));
+        new Thread(() -> {
+            try {
+                final String[] m = ElectricityApi.meterOfRoom(r.roomNo);
+                final String full = (m.length > 1 && m[1] != null && !m[1].isEmpty())
+                        ? m[1] : r.roomFull;
+                getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                        .putString(ELEC_ROOM_NO, r.roomNo)
+                        .putString(ELEC_ROOM_NAME, b.name + " " + r.roomName)
+                        .putString(ELEC_ROOM_FULL, full)
+                        .putString(ELEC_METER_ID, m[0]).apply();
+                final ElectricityApi.Report rep = ElectricityApi.fetch(m[0]);
+                ui.post(() -> {
+                    if (elecBody != null) showElectricDashboard(rep);
+                });
+            } catch (Throwable e) {
+                final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
+                ui.post(() -> { if (elecBody != null) showElectricError(msg); });
+            }
+        }).start();
+    }
+
+    private String elecShortDate(String s) {
+        if (s == null) return "";
+        if (s.length() >= 10) return s.substring(5, 10);   // YYYY-MM-DD → MM-DD
+        return s;
+    }
+
+    private String elecShortTime(String s) {
+        if (s == null) return "";
+        if (s.length() >= 16) {
+            return s.substring(5, 7) + "/" + s.substring(8, 10) + " " + s.substring(11, 16);
+        }
+        if (s.length() >= 10) return s.substring(5, 7) + "/" + s.substring(8, 10);
+        return s;
+    }
+
+    /** 看板：按截图风格渲染。 */
+    private void showElectricDashboard(ElectricityApi.Report rep) {
+        if (elecBody == null) return;
+        if (elecHint != null) {
+            elecHint.setText("下拉刷新");
+            elecHint.setTextColor(TXT_SUB);
+        }
+        elecBody.removeAllViews();
+        elecDays = rep.days == null ? new ArrayList<>() : rep.days;
+        elecUnit = (rep.unit == null || rep.unit.isEmpty()) ? "度" : rep.unit;
+        elecSelected = Math.max(0, elecDays.size() - 1);
+        elecFirstDate = elecDays.isEmpty() ? "" : elecShortDate(elecDays.get(0).date);
+        elecLastDate = elecDays.isEmpty() ? "" : elecShortDate(elecDays.get(elecDays.size() - 1).date);
+
+        // 近 7 日均量
+        double avg7 = 0;
+        int cnt = 0;
+        for (int i = Math.max(0, elecDays.size() - 7); i < elecDays.size(); i++) {
+            avg7 += elecDays.get(i).value;
+            cnt++;
+        }
+        if (cnt > 0) avg7 = avg7 / cnt;
+        int leftDays = avg7 > 0 ? (int) Math.floor(rep.balance / avg7) : 0;
+
+        // ---- 第一行：剩余电量 + 右侧两卡 ----
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(176));
+        tlp.setMargins(0, 0, 0, dp(12));
+        top.setLayoutParams(tlp);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setBackground(roundRect(CARD, 22, 0));
+        left.setPadding(dp(16), dp(16), dp(14), dp(14));
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1.55f);
+        llp.setMargins(0, 0, dp(10), 0);
+        top.addView(left, llp);
+
+        LinearLayout lrow = new LinearLayout(this);
+        lrow.setOrientation(LinearLayout.HORIZONTAL);
+        lrow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView balLabel = new TextView(this);
+        balLabel.setText("剩余电量");
+        balLabel.setTextSize(14);
+        balLabel.setTextColor(TXT_MAIN);
+        lrow.addView(balLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView bolt = new TextView(this);
+        bolt.setText("⚡");
+        bolt.setTextSize(17);
+        bolt.setTextColor(BLUE);
+        bolt.setGravity(Gravity.CENTER);
+        bolt.setBackground(roundRect(withAlpha(BLUE, isDark ? 0.25f : 0.12f), 19, 0));
+        bolt.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+        lrow.addView(bolt);
+        left.addView(lrow);
+
+        LinearLayout numRow = new LinearLayout(this);
+        numRow.setOrientation(LinearLayout.HORIZONTAL);
+        numRow.setGravity(Gravity.BOTTOM);
+        numRow.setPadding(0, dp(6), 0, 0);
+        TextView balNum = new TextView(this);
+        balNum.setText(String.format(Locale.US, "%.2f", rep.balance));
+        balNum.setTextSize(34);
+        balNum.setTypeface(Typeface.DEFAULT_BOLD);
+        balNum.setTextColor(BLUE);
+        numRow.addView(balNum);
+        TextView balUnit = new TextView(this);
+        balUnit.setText(elecUnit);
+        balUnit.setTextSize(15);
+        balUnit.setTextColor(TXT_MAIN);
+        balUnit.setPadding(dp(4), 0, 0, dp(4));
+        numRow.addView(balUnit);
+        left.addView(numRow);
+
+        TextView timePill = new TextView(this);
+        timePill.setText("⏱ 数据截至 " + elecShortTime(rep.readTime));
+        timePill.setTextSize(11);
+        timePill.setTextColor(TXT_SUB);
+        timePill.setBackground(roundRect(isDark ? 0x22FFFFFF : 0xFFF0F2F7, 13, 0));
+        timePill.setPadding(dp(10), dp(5), dp(10), dp(5));
+        LinearLayout.LayoutParams tplp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tplp.setMargins(0, dp(10), 0, 0);
+        timePill.setLayoutParams(tplp);
+        left.addView(timePill);
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        top.addView(right, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        LinearLayout daysCard = elecMiniCard();
+        daysCard.addView(elecBigNumber(String.valueOf(leftDays), "天"));
+        daysCard.addView(elecSubLabel("可用天数"));
+        right.addView(daysCard, elecMiniLp(true));
+
+        LinearLayout monthCard = elecMiniCard();
+        monthCard.addView(elecBigNumber(String.format(Locale.US, "%.2f", rep.monthUse),
+                rep.monthUnit == null || rep.monthUnit.isEmpty() ? elecUnit : rep.monthUnit));
+        monthCard.addView(elecSubLabel("本月已用"));
+        right.addView(monthCard, elecMiniLp(false));
+
+        elecBody.addView(top);
+
+        // ---- 第二张卡：近 7 日均量 + 柱状图 ----
+        LinearLayout chartCard = new LinearLayout(this);
+        chartCard.setOrientation(LinearLayout.VERTICAL);
+        chartCard.setBackground(roundRect(CARD, 22, 0));
+        chartCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        LinearLayout chartHead = new LinearLayout(this);
+        chartHead.setOrientation(LinearLayout.HORIZONTAL);
+        chartHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView avgText = new TextView(this);
+        avgText.setText(String.format(Locale.US, "近 7 日均量 %.2f %s", avg7, elecUnit));
+        avgText.setTextSize(15);
+        avgText.setTypeface(Typeface.DEFAULT_BOLD);
+        avgText.setTextColor(TXT_MAIN);
+        chartHead.addView(avgText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView untilText = new TextView(this);
+        untilText.setText("用量统计至 " + elecLastDate);
+        untilText.setTextSize(11);
+        untilText.setTextColor(TXT_SUB);
+        chartHead.addView(untilText);
+        chartCard.addView(chartHead);
+
+        elecChartBox = new LinearLayout(this);
+        elecChartBox.setOrientation(LinearLayout.HORIZONTAL);
+        elecChartBox.setGravity(Gravity.BOTTOM);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(102));
+        cblp.setMargins(0, dp(16), 0, dp(10));
+        elecChartBox.setLayoutParams(cblp);
+        chartCard.addView(elecChartBox);
+
+        LinearLayout chartFoot = new LinearLayout(this);
+        chartFoot.setOrientation(LinearLayout.HORIZONTAL);
+        chartFoot.setGravity(Gravity.CENTER_VERTICAL);
+        TextView firstTv = new TextView(this);
+        firstTv.setText(elecFirstDate);
+        firstTv.setTextSize(11);
+        firstTv.setTextColor(TXT_SUB);
+        chartFoot.addView(firstTv);
+
+        elecPill = new TextView(this);
+        elecPill.setTextSize(12);
+        elecPill.setTextColor(BLUE);
+        elecPill.setGravity(Gravity.CENTER);
+        elecPill.setBackground(roundRect(withAlpha(BLUE, isDark ? 0.20f : 0.12f), 13, 0));
+        elecPill.setPadding(dp(12), dp(5), dp(12), dp(5));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.weight = 1f;
+        LinearLayout pillWrap = new LinearLayout(this);
+        pillWrap.setGravity(Gravity.CENTER);
+        pillWrap.addView(elecPill);
+        chartFoot.addView(pillWrap, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView lastTv = new TextView(this);
+        lastTv.setText(elecLastDate);
+        lastTv.setTextSize(11);
+        lastTv.setTextColor(TXT_SUB);
+        chartFoot.addView(lastTv);
+        chartCard.addView(chartFoot);
+
+        elecBody.addView(chartCard);
+
+        // 底部：当前房间 + 更换
+        LinearLayout footRow = new LinearLayout(this);
+        footRow.setOrientation(LinearLayout.HORIZONTAL);
+        footRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        flp.setMargins(dp(4), dp(12), dp(4), 0);
+        footRow.setLayoutParams(flp);
+
+        TextView roomTv = new TextView(this);
+        String saved = getSharedPreferences("cfg", MODE_PRIVATE).getString(ELEC_ROOM_NAME, "");
+        roomTv.setText(saved);
+        roomTv.setTextSize(12);
+        roomTv.setTextColor(TXT_SUB);
+        footRow.addView(roomTv, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView change = new TextView(this);
+        change.setText("更换房间");
+        change.setTextSize(12);
+        change.setTextColor(BLUE);
+        change.setOnClickListener(v -> { clearElectricRoom(); showElectricRoomPicker(); });
+        footRow.addView(change);
+        elecBody.addView(footRow);
+
+        buildElecChart();
+        updateElecPill();
+    }
+
+    private LinearLayout elecMiniCard() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(roundRect(CARD, 22, 0));
+        c.setPadding(dp(14), dp(12), dp(12), dp(12));
+        return c;
+    }
+
+    private LinearLayout.LayoutParams elecMiniLp(boolean top) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        if (top) {
+            lp.setMargins(0, 0, 0, dp(10));
+        }
+        return lp;
+    }
+
+    private LinearLayout elecBigNumber(String num, String unit) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.BOTTOM);
+        TextView n = new TextView(this);
+        n.setText(num);
+        n.setTextSize(23);
+        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTextColor(TXT_MAIN);
+        row.addView(n);
+        TextView u = new TextView(this);
+        u.setText(unit);
+        u.setTextSize(12);
+        u.setTextColor(TXT_MAIN);
+        u.setPadding(dp(3), 0, 0, dp(2));
+        row.addView(u);
+        return row;
+    }
+
+    private TextView elecSubLabel(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(12);
+        t.setTextColor(TXT_SUB);
+        t.setPadding(0, dp(6), 0, 0);
+        return t;
+    }
+
+    private void buildElecChart() {
+        if (elecChartBox == null) return;
+        elecChartBox.removeAllViews();
+        if (elecDays == null || elecDays.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("暂无每日用量数据");
+            empty.setTextSize(12);
+            empty.setTextColor(TXT_SUB);
+            empty.setGravity(Gravity.CENTER);
+            empty.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            elecChartBox.addView(empty);
+            return;
+        }
+        double max = 0.01;
+        for (ElectricityApi.Day d : elecDays) max = Math.max(max, d.value);
+
+        for (int i = 0; i < elecDays.size(); i++) {
+            final int idx = i;
+            ElectricityApi.Day d = elecDays.get(i);
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            col.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            col.setClickable(true);
+
+            TextView dot = new TextView(this);
+            dot.setText("•");
+            dot.setTextSize(15);
+            dot.setTextColor(BLUE);
+            dot.setGravity(Gravity.CENTER);
+            dot.setVisibility(i == elecSelected ? View.VISIBLE : View.INVISIBLE);
+            col.addView(dot, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(13)));
+
+            View bar = new View(this);
+            int h = dp(8 + (int) (66 * d.value / max));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(13), h);
+            blp.gravity = Gravity.CENTER_HORIZONTAL;
+            blp.bottomMargin = dp(2);
+            bar.setLayoutParams(blp);
+            int color = i == elecSelected ? BLUE
+                    : (isDark ? 0x33FFFFFF : 0xFFE7EAF1);
+            bar.setBackground(roundRect(color, 7, 0));
+            col.addView(bar);
+
+            col.setOnClickListener(v -> {
+                elecSelected = idx;
+                buildElecChart();
+                updateElecPill();
+            });
+            elecChartBox.addView(col);
+        }
+    }
+
+    private void updateElecPill() {
+        if (elecPill == null || elecDays == null || elecDays.isEmpty()) return;
+        int idx = Math.max(0, Math.min(elecSelected, elecDays.size() - 1));
+        ElectricityApi.Day d = elecDays.get(idx);
+        elecPill.setText(String.format(Locale.US, "%s · %.2f %s",
+                elecShortDate(d.date), d.value, elecUnit));
+    }
+
     // ═══════════ UI 辅助 ═══════════
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /** 带透明度的颜色（用于强调色的浅底） */
+    private int withAlpha(int color, float alpha) {
+        int a = Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
+        return (a << 24) | (color & 0x00FFFFFF);
+    }
+
+    /** 强调色背景上的文字颜色：亮色用深字，深色用白字 */
+    private int onAccent() {
+        int r = (BLUE >> 16) & 0xFF;
+        int g = (BLUE >> 8) & 0xFF;
+        int b = BLUE & 0xFF;
+        double lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+        return lum > 0.62 ? 0xFF06211E : Color.WHITE;
     }
 
     private void toast(String msg) {
@@ -4388,7 +5571,7 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(15);
-        b.setTextColor(Color.parseColor("#06211E"));
+        b.setTextColor(onAccent());
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setBackground(roundRect(BLUE, 14, 0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
