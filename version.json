@@ -1,8 +1,8 @@
 {
-  "versionCode": 197,
-  "versionName": "2.8.92",
+  "versionCode": 198,
+  "versionName": "2.8.93",
   "size": "677 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 课表左右切换周次按钮改用矢量箭头，图标严格居中\n2. 箭头线条加粗（2.8 描边、圆角端点），颜色跟随主题强调色"
+  "notes": "1. 电费「可用天数」改为「预计可用天数」\n2. 课表左右切换周次箭头描边加粗到 3.2，保持严格居中、跟随强调色"
 }
