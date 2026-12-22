@@ -984,7 +984,7 @@ public class MainActivity extends Activity {
         authorCard.setLayoutParams(alp);
 
         TextView authorLine = new TextView(this);
-        authorLine.setText("原作者huahuikuxie");
+        authorLine.setText("原作者：huahuikuxie");
         authorLine.setTextSize(13);
         authorLine.setTextColor(TXT_MAIN);
         authorLine.setPadding(0, dp(4), 0, dp(4));
