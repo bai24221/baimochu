@@ -10,6 +10,9 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         try {
+            String action = i == null ? null : i.getAction();
+            if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                    && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
             SecurePrefs.init(c);
             SharedPreferences sp = c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
             String u = SecurePrefs.getString(c, "user", "");
