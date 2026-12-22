@@ -4936,7 +4936,7 @@ public class MainActivity extends Activity {
     private final List<Integer> drawerMenuTabs = new ArrayList<>();
 
     private void buildDrawer() {
-        drawerWidthPx = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(48));
+        drawerWidthPx = Math.round(getResources().getDisplayMetrics().widthPixels * 0.60f);
         drawerScrim = new View(this);
         drawerScrim.setBackgroundColor(0xFF000000);
         drawerScrim.setAlpha(0f);
@@ -5083,7 +5083,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         panel.addView(spacer);
 
-        // 底部：本机状态 + 右下角设置齿轮
+        // 底部：运行状态 + 右下角设置齿轮
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
@@ -5091,11 +5091,6 @@ public class MainActivity extends Activity {
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
-        TextView it = new TextView(this);
-        it.setText("● 本机");
-        it.setTextSize(13);
-        it.setTextColor(GREEN);
-        info.addView(it);
         TextView is = new TextView(this);
         is.setText("智慧校园 · 运行中");
         is.setTextSize(11);
