@@ -1,8 +1,8 @@
 {
-  "versionCode": 189,
-  "versionName": "2.8.84",
+  "versionCode": 190,
+  "versionName": "2.8.85",
   "size": "669 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 「个性化」菜单图标改为调色盘图标（颜色随主题强调色变化）"
+  "notes": "1. 「个性化」菜单图标去掉背景底色，改为透明底\n2. 【重要】安装最新版前请先卸载旧版「智慧校园」，再重新安装（会清除已保存的学号和密码）"
 }
