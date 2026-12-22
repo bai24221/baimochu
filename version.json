@@ -1,8 +1,8 @@
 {
-  "versionCode": 201,
-  "versionName": "2.8.96",
+  "versionCode": 202,
+  "versionName": "2.8.97",
   "size": "677 KB",
   "date": "2026-12-22",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 学习通 WebView 禁止混合内容（HTTPS 页面不再加载 HTTP 资源）\n2. 开机广播只响应 BOOT_COMPLETED / MY_PACKAGE_REPLACED，忽略其他来源广播"
+  "notes": "1. 菜单抽屉宽度改为屏幕 60%\n2. 去掉左下角「● 本机」指示，保留「智慧校园 · 运行中」"
 }
