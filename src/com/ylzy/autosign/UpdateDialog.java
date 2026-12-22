@@ -378,6 +378,34 @@ public class UpdateDialog {
                         return;
                     }
                 }
+                // ---- 校验：SHA256 必须与 version.json 一致 ----
+                String wantSha = info.optString("sha256", "");
+                if (!wantSha.isEmpty()) {
+                    String gotSha = sha256Hex(apk);
+                    if (!wantSha.equalsIgnoreCase(gotSha)) {
+                        apk.delete();
+                        final String err = "安装包校验失败（SHA256 不一致），请重试";
+                        ui.post(() -> {
+                            tvPercent.setText("下载失败");
+                            tvTip.setText(err);
+                            toast(err);
+                            downloading = false;
+                        });
+                        return;
+                    }
+                }
+                // ---- 校验：下载包签名必须与当前 App 一致 ----
+                if (!signatureMatches(apk)) {
+                    apk.delete();
+                    final String err = "安装包签名不一致，拒绝安装";
+                    ui.post(() -> {
+                        tvPercent.setText("下载失败");
+                        tvTip.setText(err);
+                        toast(err);
+                        downloading = false;
+                    });
+                    return;
+                }
 
                 final long totalBytes = realSize;
                 final File apkFinal = apk;
@@ -428,6 +456,71 @@ public class UpdateDialog {
         }
     }
 
+    /** 计算文件 SHA256 */
+    private static String sha256Hex(File f) {
+        java.io.FileInputStream fis = null;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            fis = new java.io.FileInputStream(f);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = fis.read(buf)) > 0) md.update(buf, 0, n);
+            byte[] d = md.digest();
+            char[] hex = "0123456789abcdef".toCharArray();
+            StringBuilder sb = new StringBuilder(d.length * 2);
+            for (byte b : d) {
+                sb.append(hex[(b >> 4) & 0xF]);
+                sb.append(hex[b & 0xF]);
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try { if (fis != null) fis.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** 对比当前 App 与待安装 APK 的签名证书 */
+    private boolean signatureMatches(File apk) {
+        try {
+            android.content.pm.PackageManager pm = act.getPackageManager();
+            int flags = android.os.Build.VERSION.SDK_INT >= 28
+                    ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    : android.content.pm.PackageManager.GET_SIGNATURES;
+            android.content.pm.PackageInfo cur = pm.getPackageInfo(act.getPackageName(), flags);
+            android.content.pm.PackageInfo next = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+            if (cur == null || next == null) return false;
+            java.util.Set<String> a = signerSet(cur);
+            java.util.Set<String> b = signerSet(next);
+            return !a.isEmpty() && a.equals(b);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static java.util.Set<String> signerSet(android.content.pm.PackageInfo pi) {
+        java.util.Set<String> set = new java.util.HashSet<>();
+        try {
+            android.content.pm.Signature[] arr = null;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.SigningInfo si = pi.signingInfo;
+                if (si != null) {
+                    arr = si.hasMultipleSigners()
+                            ? si.getApkContentsSigners()
+                            : si.getSigningCertificateHistory();
+                }
+            } else {
+                arr = pi.signatures;
+            }
+            if (arr != null) {
+                for (android.content.pm.Signature s : arr) {
+                    set.add(android.util.Base64.encodeToString(s.toByteArray(), android.util.Base64.NO_WRAP));
+                }
+            }
+        } catch (Throwable ignored) {}
+        return set;
+    }
+
     private void showProgress(long done, long total) {
         if (total > 0) {
             int pct = (int) (done * 100 / total);
@@ -444,6 +537,11 @@ public class UpdateDialog {
     /** 用自定义 FileProvider 打开安装器 */
     private void installFile(File apk) {
         try {
+            if (!signatureMatches(apk)) {
+                tvTip.setText("安装包签名不一致，拒绝安装");
+                toast("安装包签名不一致，拒绝安装");
+                return;
+            }
             if (android.os.Build.VERSION.SDK_INT >= 26
                     && !act.getPackageManager().canRequestPackageInstalls()) {
                 tvTip.setText("需要允许「安装未知应用」");
