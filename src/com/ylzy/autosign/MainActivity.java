@@ -1093,27 +1093,17 @@ public class MainActivity extends Activity {
         LinearLayout col = column();
         col.setPadding(dp(20), dp(28), dp(20), dp(24));
 
-        // 顶部：返回 + 标题
+        // 顶部：标题（个性化从抽屉进入，不保留返回按钮）
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView back = new TextView(this);
-        back.setText("←");
-        back.setTextSize(20);
-        back.setTextColor(TXT_MAIN);
-        back.setGravity(Gravity.CENTER);
-        back.setBackground(roundRect(CARD, 22, 0));
-        back.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        back.setOnClickListener(v -> showHome());
-        head.addView(back);
 
         TextView title = new TextView(this);
         title.setText("个性化");
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(TXT_MAIN);
-        title.setPadding(dp(14), 0, 0, 0);
+        title.setPadding(dp(4), 0, 0, 0);
         head.addView(title);
         col.addView(head);
 
