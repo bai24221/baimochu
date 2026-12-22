@@ -1021,18 +1021,11 @@ public class MainActivity extends Activity {
         }));
         col.addView(authorCard);
 
-        View bottomPad = new View(this);
-        bottomPad.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
-        col.addView(bottomPad);
-
-        sv.addView(col);
-        contentArea.addView(sv, fullParams());
-
+        // 底部声明 + 校徽放在滚动内容最末尾，滑到底才显示
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER_HORIZONTAL);
-        footer.setPadding(0, 0, 0, dp(14));
+        footer.setPadding(0, dp(28), 0, dp(24));
 
         TextView disclaimer = new TextView(this);
         disclaimer.setText("本应用基于学校系统构建•非学校官方应用");
@@ -1047,12 +1040,10 @@ public class MainActivity extends Activity {
         logo.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
         logo.setAlpha(0.4f);
         footer.addView(logo);
+        col.addView(footer);
 
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp.gravity = Gravity.BOTTOM;
-        footer.setLayoutParams(flp);
-        contentArea.addView(footer);
+        sv.addView(col);
+        contentArea.addView(sv, fullParams());
     }
 
     /** 开源许可弹窗：自定义 Dialog，背景跟随主题 */
