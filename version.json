@@ -1,9 +1,9 @@
 {
-  "versionCode": 208,
-  "versionName": "3.0.1",
+  "versionCode": 209,
+  "versionName": "3.0.2",
   "size": "681 KB",
-  "sha256": "98f2febf488e687c29a7423cf119fc532e40d9f367b2c441d849335cb0373b1f",
-  "date": "2026-12-22",
+  "sha256": "8d3621452ba0282daab97e636385bad7899f44add54d29d119c6c54040753170",
+  "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 更新包新增 SHA256 校验，并在下载后/安装前比对签名证书\n2. 学习通作业/考试改为 chaoxingshareback 深链跳转具体页面\n3. WebView 外部协议改为白名单（weixin/alipays/alipay/mqq/chaoxingshareback），拦截其他 scheme\n4. 仓库补充 .gitignore 忽略密钥与本地脚本"
+  "notes": "1. 更新弹窗图标改为应用图标\n2. 账号信息从设置移到抽屉菜单：新增我的标题与人物线框图标（透明背景），默认头像改为两行点击/切换\n3. 登录页移除守护与电池优化按钮；设置页新增自动签到守护开关（未登录默认关且提示请先登录，登录后默认开）、电池优化、通知权限入口\n4. 关于页按新布局重排：版本号含 code、检查更新只留箭头、自动检查更新默认开、给智慧校园点个 star、开源许可；原作者的仓库链接/QQ/邮箱可点击复制\n5. 关于页底部校徽上方新增「本应用基于学校系统构建•非学校官方应用」，深色白字/浅色黑字\n6. 自动检查更新默认开启；公告仍为单条覆盖模式"
 }
