@@ -349,6 +349,35 @@ public class UpdateDialog {
                     });
                     return;
                 }
+                // ---- 校验：下载下来的 APK 版本必须等于 version.json 里的 versionCode ----
+                int expectCode = info.optInt("versionCode", 0);
+                if (expectCode > 0) {
+                    android.content.pm.PackageInfo pi = act.getPackageManager()
+                            .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                    long gotCode = 0;
+                    String gotName = "";
+                    if (pi != null) {
+                        gotName = pi.versionName == null ? "" : pi.versionName;
+                        if (android.os.Build.VERSION.SDK_INT >= 28) {
+                            gotCode = pi.getLongVersionCode();
+                        } else {
+                            gotCode = pi.versionCode;
+                        }
+                    }
+                    if (gotCode != expectCode) {
+                        final String err = gotCode == 0
+                                ? "安装包解析失败，请稍后重试"
+                                : "下载到的还是旧版本 " + gotName
+                                + "，GitHub 缓存还没刷新，请过几分钟再试";
+                        ui.post(() -> {
+                            tvPercent.setText("下载失败");
+                            tvTip.setText(err);
+                            toast(err);
+                            downloading = false;
+                        });
+                        return;
+                    }
+                }
 
                 final long totalBytes = realSize;
                 final File apkFinal = apk;
