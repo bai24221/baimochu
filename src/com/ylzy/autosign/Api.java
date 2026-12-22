@@ -23,8 +23,58 @@ public class Api {
     static final String PUBKEY =
         "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC/30MzjNPFAjXbcRDqvekLKYS9az9y6elBeNoiCztvU3Qi9918K9TqiHA4hXw59zSsbsVSGOFXJw15RVfWl2a0kiEQ9NVbfrcnWQEQ2ZHtmyL1Nrcv5rDLDHywpssxMY8kL0cSGKLteTK558sv/JwYdDcxQKZf42yvQruR7BLZ7QIDAQAB";
 
-    private String token = "";
-    private String cookie = "";
+    // ---- 全局共享登录会话（MainActivity 与 SignService 共用同一份）----
+    private static String token = "";
+    private static String cookie = "";
+    private static long expireAt = 0;        // token 过期时间（毫秒）
+    private static long lockUntil = 0;       // 登录退避截止（毫秒）
+    private static android.content.Context ctxRef = null;
+    private static final Object AUTH_LOCK = new Object();
+
+    /** 启动时调用一次：从本地恢复会话和退避状态 */
+    static void initAuth(android.content.Context c) {
+        if (c == null) return;
+        ctxRef = c.getApplicationContext();
+        android.content.SharedPreferences sp = ctxRef.getSharedPreferences("cfg", 0);
+        token = sp.getString("auth_token", "");
+        cookie = token.isEmpty() ? "" : "access_token=" + token;
+        expireAt = sp.getLong("auth_expire", 0);
+        lockUntil = sp.getLong("auth_lock_until", 0);
+    }
+
+    private static void persistAuth() {
+        if (ctxRef == null) return;
+        ctxRef.getSharedPreferences("cfg", 0).edit()
+                .putString("auth_token", token)
+                .putLong("auth_expire", expireAt)
+                .putLong("auth_lock_until", lockUntil)
+                .apply();
+    }
+
+    /** 退出登录 / 切换账号：清空会话和退避 */
+    static void logoutAuth() {
+        synchronized (AUTH_LOCK) {
+            token = "";
+            cookie = "";
+            expireAt = 0;
+            lockUntil = 0;
+            persistAuth();
+        }
+    }
+
+    /** 只清退避（用户主动登录时用） */
+    static void clearLock() {
+        synchronized (AUTH_LOCK) {
+            lockUntil = 0;
+            persistAuth();
+        }
+    }
+
+    static long lockRemainMs() {
+        return Math.max(0, lockUntil - System.currentTimeMillis());
+    }
+
+    static long lockUntilMs() { return lockUntil; }
 
     /** RSA/ECB/PKCS1Padding 加密（与前端 JSEncrypt 一致） */
     static String rsa(String plain) throws Exception {
@@ -115,32 +165,64 @@ public class Api {
         try { return new JSONObject(body); } catch (Exception e) { return new JSONObject().put("status", String.valueOf(code)); }
     }
 
-    /** oauth2 密码登录 */
+    /** oauth2 密码登录（全进程互斥，同一时间只发一个请求） */
     JSONObject login(String user, String pass) throws Exception {
-        HttpURLConnection c = open("/uis/oauth2/token", "POST");
-        c.setRequestProperty("Authorization", BASIC_U);
-        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-        c.setDoOutput(true);
-        String form = "grant_type=password"
-            + "&username=" + URLEncoder.encode(user, "UTF-8")
-            + "&password=" + URLEncoder.encode(rsa(pass), "UTF-8")
-            + "&nonceId=&service=uis_student_h5";
-        OutputStream os = c.getOutputStream();
-        os.write(form.getBytes("UTF-8"));
-        os.flush(); os.close();
-        int code = c.getResponseCode();
-        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-        String body = in == null ? "" : read(in);
-        JSONObject jo = new JSONObject(body);
-        JSONObject data = jo.optJSONObject("data");
-        if (data != null) {
-            String t = data.optString("access_token", "");
-            if (t.length() > 0) { token = t; cookie = "access_token=" + t; }
+        synchronized (AUTH_LOCK) {
+            HttpURLConnection c = open("/uis/oauth2/token", "POST");
+            c.setRequestProperty("Authorization", BASIC_U);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            c.setDoOutput(true);
+            String form = "grant_type=password"
+                + "&username=" + URLEncoder.encode(user, "UTF-8")
+                + "&password=" + URLEncoder.encode(rsa(pass), "UTF-8")
+                + "&nonceId=&service=uis_student_h5";
+            OutputStream os = c.getOutputStream();
+            os.write(form.getBytes("UTF-8"));
+            os.flush(); os.close();
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String body = in == null ? "" : read(in);
+            JSONObject jo = new JSONObject(body);
+            JSONObject data = jo.optJSONObject("data");
+            String t = data != null ? data.optString("access_token", "") : "";
+            if (t != null && t.length() > 0) {
+                token = t;
+                cookie = "access_token=" + t;
+                long exp = data.optLong("expires_in", 0);
+                expireAt = exp > 0 ? System.currentTimeMillis() + (exp - 60) * 1000L : 0;
+                lockUntil = 0;
+                persistAuth();
+            } else {
+                String msg = jo.optString("msg", "");
+                boolean locked = msg.contains("锁定") || msg.contains("冻结")
+                        || msg.contains("次数过多") || msg.contains("禁用");
+                lockUntil = System.currentTimeMillis() + (locked ? 6 * 3600_000L : 30 * 60_000L);
+                persistAuth();
+            }
+            return jo;
         }
-        return jo;
     }
 
-    boolean hasToken() { return token != null && token.length() > 0; }
+    /** 全 App 唯一的自动登录入口：有有效会话就直接返回，退避期内不重试 */
+    JSONObject gateLogin(String user, String pass) throws Exception {
+        synchronized (AUTH_LOCK) {
+            if (hasToken()) {
+                return new JSONObject().put("gate", "cached").put("success", true);
+            }
+            long now = System.currentTimeMillis();
+            if (now < lockUntil) {
+                long min = (lockUntil - now) / 60000 + 1;
+                return new JSONObject().put("gate", "locked").put("success", false)
+                        .put("msg", "登录受限，暂停重试（约 " + min + " 分钟）");
+            }
+            return login(user, pass);
+        }
+    }
+
+    boolean hasToken() {
+        return token != null && token.length() > 0
+                && (expireAt <= 0 || System.currentTimeMillis() < expireAt);
+    }
 
     /** 从 JWT 里取真实姓名（登录成功后可用） */
     String realName() {
