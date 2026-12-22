@@ -1954,9 +1954,38 @@ public class MainActivity extends Activity {
             if (comCode[i].equals(com)) { shown = comName[i]; break; }
         }
 
-        String[] stateText = {"运输中", "已揽收", "疑难件", "已签收", "已退签", "派件中", "退回中", "转投"};
-        String st = (state >= 0 && state < stateText.length) ? stateText[state] : "运输中";
-        int stColor = state == 3 ? GREEN : (state == 5 ? BLUE : ORANGE);
+        java.util.List<org.json.JSONObject> items = new java.util.ArrayList<>();
+        for (int k = 0; k < data.length(); k++) {
+            org.json.JSONObject o = data.optJSONObject(k);
+            if (o != null) items.add(o);
+        }
+        // 按时间倒序：最新一条在最上面并高亮（有的渠道返回的是旧→新）
+        java.util.Collections.sort(items, (a, b) -> {
+            String ta = a.optString("time", "");
+            String tb = b.optString("time", "");
+            int cmp = tb.compareTo(ta);
+            if (cmp != 0) return cmp;
+            return b.optString("ftime", "").compareTo(a.optString("ftime", ""));
+        });
+
+        // 状态：已签收 / 待签收（到目的地附近但还没签收）/ 运输中
+        String latest = items.isEmpty() ? "" : items.get(0).optString("context", "");
+        boolean signed = state == 3
+                || latest.contains("已签收") || latest.contains("签收成功")
+                || latest.contains("已妥投") || latest.contains("代签收")
+                || (latest.contains("签收") && !latest.contains("待签收") && !latest.contains("未签收"));
+        String st;
+        if (signed) {
+            st = "已签收";
+        } else if (state == 5 || latest.contains("派送") || latest.contains("派件")
+                || latest.contains("待取") || latest.contains("驿站") || latest.contains("快递柜")
+                || latest.contains("代收") || latest.contains("目的地")
+                || (latest.contains("营业点") && !latest.contains("揽收") && !latest.contains("取件"))) {
+            st = "待签收";
+        } else {
+            st = "运输中";
+        }
+        int stColor = st.equals("已签收") ? GREEN : (st.equals("待签收") ? BLUE : ORANGE);
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -1976,20 +2005,6 @@ public class MainActivity extends Activity {
         hs.setTextColor(stColor);
         head.addView(hs);
         box.addView(head);
-
-        java.util.List<org.json.JSONObject> items = new java.util.ArrayList<>();
-        for (int k = 0; k < data.length(); k++) {
-            org.json.JSONObject o = data.optJSONObject(k);
-            if (o != null) items.add(o);
-        }
-        // 按时间倒序：最新一条在最上面并高亮（有的渠道返回的是旧→新）
-        java.util.Collections.sort(items, (a, b) -> {
-            String ta = a.optString("time", "");
-            String tb = b.optString("time", "");
-            int cmp = tb.compareTo(ta);
-            if (cmp != 0) return cmp;
-            return b.optString("ftime", "").compareTo(a.optString("ftime", ""));
-        });
 
         final java.util.List<View> rows = new java.util.ArrayList<>();
         int limit = Math.min(items.size(), 20);
@@ -2023,20 +2038,20 @@ public class MainActivity extends Activity {
             c2.setPadding(0, dp(2), 0, 0);
             tx.addView(c2);
             row.addView(tx);
-            if (i >= 3) row.setVisibility(View.GONE);
             rows.add(row);
             box.addView(row);
         }
-        if (limit > 3) {
-            final boolean[] expanded = {false};
+        if (limit > 0) {
+            final boolean[] expanded = {true};
             TextView toggle = new TextView(this);
-            toggle.setText("展开 ∨");
-            toggle.setTextSize(12);
+            toggle.setText("收起 ∧");
+            toggle.setTextSize(13);
+            toggle.setTypeface(Typeface.DEFAULT_BOLD);
             toggle.setTextColor(BLUE);
             toggle.setPadding(dp(2), dp(8), 0, dp(4));
             toggle.setOnClickListener(v -> {
                 expanded[0] = !expanded[0];
-                for (int k = 3; k < rows.size(); k++) {
+                for (int k = 0; k < rows.size(); k++) {
                     rows.get(k).setVisibility(expanded[0] ? View.VISIBLE : View.GONE);
                 }
                 toggle.setText(expanded[0] ? "收起 ∧" : "展开 ∨");
