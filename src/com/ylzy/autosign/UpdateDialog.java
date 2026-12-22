@@ -1,6 +1,9 @@
 package com.ylzy.autosign;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -24,9 +27,18 @@ import java.io.File;
 /** 发现新版本弹窗：带下载进度 */
 public class UpdateDialog {
     private static final int GREEN = Color.parseColor("#2FA84F");
-    private static final int BLUE = Color.parseColor("#2D6CD6");
-    private static final int TXT = Color.parseColor("#1F2330");
-    private static final int SUB = Color.parseColor("#9AA1AE");
+    private static final int[] ACCENTS = {
+            0xFF3FD9C4, 0xFF4B8CF7, 0xFFA78BFA, 0xFFFFA940, 0xFFF472B6,
+            0xFF4ADE80, 0xFFEF4444, 0xFF94A3B8, 0xFFFBBF24,
+    };
+    private final int accent;
+    private final int TXT;
+    private final int SUB;
+    private final int BG;
+    private final int NOTES_TXT;
+    private final int NOTES_BG;
+    private final int CANCEL_BG;
+    private final int ICON_BG;
 
     private final Activity act;
     private final JSONObject info;
@@ -41,6 +53,25 @@ public class UpdateDialog {
     public UpdateDialog(Activity a, JSONObject info) {
         this.act = a;
         this.info = info;
+        SharedPreferences sp = a.getSharedPreferences("cfg", Context.MODE_PRIVATE);
+        int mode = sp.getInt("theme_mode", 2);
+        int accentIdx = sp.getInt("theme_accent", 0);
+        accent = ACCENTS[Math.max(0, Math.min(ACCENTS.length - 1, accentIdx))];
+        boolean dark;
+        if (mode == 0) {
+            int ui = a.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK;
+            dark = ui == Configuration.UI_MODE_NIGHT_YES;
+        } else {
+            dark = mode == 2;
+        }
+        TXT = dark ? 0xFFF2F5FA : 0xFF1F2330;
+        SUB = dark ? 0xFF8B94A3 : 0xFF9AA1AE;
+        BG = dark ? 0xFF12151C : Color.WHITE;
+        NOTES_TXT = dark ? 0xFFC5CCD8 : 0xFF4A5160;
+        NOTES_BG = dark ? 0xFF1A1D23 : 0xFFF6F8FC;
+        CANCEL_BG = dark ? 0xFF1F2430 : 0xFFEEF1F7;
+        ICON_BG = dark ? 0xFF1F2430 : 0xFFEEF3FF;
     }
 
     private int dp(int v) { return (int) (v * act.getResources().getDisplayMetrics().density); }
@@ -56,7 +87,7 @@ public class UpdateDialog {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(22), dp(18), dp(22), dp(20));
-        root.setBackground(round(Color.WHITE, 24));
+        root.setBackground(round(BG, 24));
 
         // 标题
         TextView title = new TextView(act);
@@ -76,7 +107,7 @@ public class UpdateDialog {
         icon.setText("🎓");
         icon.setTextSize(34);
         icon.setGravity(Gravity.CENTER);
-        icon.setBackground(round(Color.parseColor("#EEF3FF"), 16));
+        icon.setBackground(round(ICON_BG, 16));
         head.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
         LinearLayout titles = new LinearLayout(act);
@@ -159,9 +190,9 @@ public class UpdateDialog {
         TextView notes = new TextView(act);
         notes.setText(info.optString("notes", "优化体验，修复已知问题"));
         notes.setTextSize(13.5f);
-        notes.setTextColor(Color.parseColor("#4A5160"));
+        notes.setTextColor(NOTES_TXT);
         notes.setLineSpacing(dp(4), 1f);
-        notes.setBackground(round(Color.parseColor("#F6F8FC"), 14));
+        notes.setBackground(round(NOTES_BG, 14));
         notes.setPadding(dp(14), dp(14), dp(14), dp(14));
         sv.addView(notes);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -178,7 +209,7 @@ public class UpdateDialog {
         cancel.setTextSize(15);
         cancel.setGravity(Gravity.CENTER);
         cancel.setTextColor(TXT);
-        cancel.setBackground(round(Color.parseColor("#EEF1F7"), 16));
+        cancel.setBackground(round(CANCEL_BG, 16));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(50), 1f);
         clp.setMargins(0, 0, dp(10), 0);
         cancel.setLayoutParams(clp);
@@ -189,8 +220,10 @@ public class UpdateDialog {
         go.setTextSize(15);
         go.setTypeface(Typeface.DEFAULT_BOLD);
         go.setGravity(Gravity.CENTER);
-        go.setTextColor(Color.WHITE);
-        go.setBackground(round(BLUE, 16));
+        int ar = (accent >> 16) & 0xFF, ag = (accent >> 8) & 0xFF, ab = accent & 0xFF;
+        double alum = (0.299 * ar + 0.587 * ag + 0.114 * ab) / 255.0;
+        go.setTextColor(alum > 0.62 ? 0xFF06211E : Color.WHITE);
+        go.setBackground(round(accent, 16));
         go.setLayoutParams(new LinearLayout.LayoutParams(0, dp(50), 1f));
         go.setOnClickListener(v -> startDownload(progBox, go));
 
