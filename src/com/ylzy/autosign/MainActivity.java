@@ -4642,12 +4642,24 @@ public class MainActivity extends Activity {
             rlp.setMargins(0, 0, 0, dp(4));
             row.setLayoutParams(rlp);
             row.setClickable(true);
-            TextView ic = new TextView(this);
-            ic.setText(icons[i]);
-            ic.setTextSize(16);
-            ic.setGravity(Gravity.CENTER);
-            row.addView(ic, new LinearLayout.LayoutParams(
-                    dp(32), ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (tab == 6) {
+                // 个性化：调色盘图标
+                ImageView ic = new ImageView(this);
+                ic.setImageResource(R.drawable.ic_palette);
+                ic.setColorFilter(TXT_MAIN);
+                ic.setBackground(roundRect(withAlpha(BLUE, isDark ? 0.28f : 0.14f), 7, 0));
+                ic.setPadding(dp(4), dp(4), dp(4), dp(4));
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(28), dp(28));
+                ilp.setMargins(0, 0, dp(4), 0);
+                row.addView(ic, ilp);
+            } else {
+                TextView ic = new TextView(this);
+                ic.setText(icons[i]);
+                ic.setTextSize(16);
+                ic.setGravity(Gravity.CENTER);
+                row.addView(ic, new LinearLayout.LayoutParams(
+                        dp(32), ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             TextView lb = new TextView(this);
             lb.setText(labels[i]);
             lb.setTextSize(15);
