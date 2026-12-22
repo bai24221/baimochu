@@ -43,6 +43,7 @@ public class SignService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        Api.initAuth(this);
         sp = getSharedPreferences("cfg", MODE_PRIVATE);
         handler = new Handler(Looper.getMainLooper());
         createChannels();
@@ -92,9 +93,11 @@ public class SignService extends Service {
         busy = true;
         try {
             if (!api.hasToken() || sp.getBoolean("relogin", false)) {
-                JSONObject r = api.login(user, pass);
+                JSONObject r = api.gateLogin(user, pass);
                 JSONObject d = r.optJSONObject("data");
-                if (d == null || d.optString("access_token", "").length() == 0) {
+                boolean gotToken = api.hasToken()
+                        || (d != null && d.optString("access_token", "").length() > 0);
+                if (!gotToken) {
                     String msg = r.optString("msg", "未知错误");
                     loginFail++;
                     boolean locked = msg.contains("锁定") || msg.contains("冻结")
