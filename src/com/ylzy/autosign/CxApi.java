@@ -442,13 +442,28 @@ class CxApi {
     /** 带登录态访问任意地址（签到用） */
     String getWithCookie(String url) { return get(url); }
 
+    /** 只有 HTTPS 的学习通域名才能带学习通 Cookie */
+    private static boolean isSecureChaoxing(String url) {
+        try {
+            URL u = new URL(url);
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+            String h = u.getHost();
+            if (h == null) return false;
+            h = h.toLowerCase(java.util.Locale.US);
+            return h.equals("chaoxing.com") || h.endsWith(".chaoxing.com")
+                    || h.equals("xuexitong.com") || h.endsWith(".xuexitong.com");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private String get(String url) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(6000);
             c.setReadTimeout(6000);
             c.setRequestProperty("User-Agent", UA);
-            if (cookie != null && !cookie.isEmpty()) {
+            if (cookie != null && !cookie.isEmpty() && isSecureChaoxing(url)) {
                 c.setRequestProperty("Cookie", cookie);
             }
             int code = c.getResponseCode();
