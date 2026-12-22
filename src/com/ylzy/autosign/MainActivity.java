@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
     private static final int REQ_WEB_FILE = 2001;
     private int currentTab = 0;           // 0=课表 1=设置
     private String user, pass;
+    private boolean guestMode = false;
     private boolean loading = false;
     private int scheduleReqId = 0;
     private final List<TextView> marqueeViews = new ArrayList<>();
@@ -196,6 +197,7 @@ public class MainActivity extends Activity {
         applyTheme();
         user = getSharedPreferences("cfg", MODE_PRIVATE).getString("user", "");
         pass = getSharedPreferences("cfg", MODE_PRIVATE).getString("pass", "");
+        guestMode = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("guest_mode", false);
         root = new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{BG_TOP, BG_BOT}));
@@ -539,7 +541,9 @@ public class MainActivity extends Activity {
             }
             root.postDelayed(() -> {
                 root.removeView(s);
-                if (user.isEmpty() || pass.isEmpty()) showLogin(); else openWithSession();
+                if (user.isEmpty() || pass.isEmpty()) {
+                    if (guestMode) showHome(); else showLogin();
+                } else openWithSession();
                 checkNotice();
             }, 280);
         }, 1350);
@@ -589,7 +593,8 @@ public class MainActivity extends Activity {
             if (u.isEmpty() || p.isEmpty()) { toast("学号密码都要填"); return; }
             user = u; pass = p;
             getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                    .putString("user", u).putString("pass", p).putBoolean("relogin", true).apply();
+                    .putString("user", u).putString("pass", p).putBoolean("relogin", true)
+                    .putBoolean("guest_mode", false).apply();
             Intent i = new Intent(this, SignService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
             api = new Api();
@@ -625,11 +630,22 @@ public class MainActivity extends Activity {
                     } else if (!errF.isEmpty()) {
                         toast("登录异常：" + errF);
                     }
-                    showSchedule();
+                    guestMode = false;
+                    showHome();
                 });
             }).start();
         });
         col.addView(save);
+
+        Button skip = ghost("暂不登录");
+        skip.setOnClickListener(v -> {
+            getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                    .putBoolean("guest_mode", true).apply();
+            guestMode = true;
+            sessionTried = true;
+            showHome();
+        });
+        col.addView(skip);
 
         Button batt = ghost("关闭电池优化（重要）");
         batt.setOnClickListener(v -> askBattery());
@@ -717,7 +733,8 @@ public class MainActivity extends Activity {
         TextView nm = new TextView(this);
         final SharedPreferences cfgSp = getSharedPreferences("cfg", MODE_PRIVATE);
         String savedName = cfgSp.getString("realName", "");
-        String showName = !savedName.isEmpty() ? savedName
+        String showName = guestMode ? "未登录"
+                : !savedName.isEmpty() ? savedName
                 : (user.isEmpty() ? "未登录" : user);
         nm.setText(showName);
 
@@ -754,11 +771,13 @@ public class MainActivity extends Activity {
         userCard.addView(uname, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView switchAcc = new TextView(this);
-        switchAcc.setText("切换账号");
+        switchAcc.setText(guestMode ? "去登录" : "切换账号");
         switchAcc.setTextSize(13);
-        switchAcc.setTextColor(RED);
+        switchAcc.setTextColor(guestMode ? BLUE : RED);
         switchAcc.setPadding(dp(10), dp(6), dp(2), dp(6));
-        switchAcc.setOnClickListener(v -> confirmLogout());
+        switchAcc.setOnClickListener(v -> {
+            if (guestMode) showLogin(); else confirmLogout();
+        });
         userCard.addView(switchAcc);
 
         LinearLayout.LayoutParams uclp = new LinearLayout.LayoutParams(
@@ -3270,11 +3289,16 @@ public class MainActivity extends Activity {
 
         contentArea.addView(sv, fullParams());
 
-        // 填充今日课程
-        fillTodayCourses(todayList, idx);
+        if (guestMode) {
+            addLoginPrompt(todayList, true);
+            addLoginPrompt(homeworkBox, true);
+        } else {
+            // 填充今日课程
+            fillTodayCourses(todayList, idx);
 
-        // 填充作业（需要学习通登录）
-        fillHomeWorks(homeworkBox);
+            // 填充作业（需要学习通登录）
+            fillHomeWorks(homeworkBox);
+        }
     }
 
     /** 今日课程（异步从平台拉） */
@@ -4043,6 +4067,14 @@ public class MainActivity extends Activity {
         contentArea.addView(page, fullParams());
         refreshNav();
 
+        if (guestMode) {
+            weekText.setText("登录后查看");
+            if (head != null) head.setText("登录后查看");
+            todayBox.removeAllViews();
+            addLoginPrompt(todayBox, false);
+            return;
+        }
+
         // 缓存命中且同周 → 直接渲染，不发请求
 
         if (!allCourses.isEmpty() && shownWeek == (selectedWeek > 0 ? selectedWeek : curWeekNo)) {
@@ -4399,6 +4431,7 @@ public class MainActivity extends Activity {
     }
 
     private void switchWeek(int dir) {
+        if (guestMode) { toast("请先登录"); return; }
         int cur = selectedWeek > 0 ? selectedWeek : curWeekNo;
         int target = cur + dir;
         if (target < 1) { toast("已经是第 1 周"); return; }
@@ -4410,6 +4443,7 @@ public class MainActivity extends Activity {
 
 
     private void pickWeek() {
+        if (guestMode) { toast("请先登录"); return; }
         new Thread(() -> {
             try {
                 String sid = curSemesterId;
@@ -4523,6 +4557,27 @@ public class MainActivity extends Activity {
             return;
         }
         super.onBackPressed();
+    }
+
+    /** 未登录占位：可选「登录后查看」标题 +「前往登录页面」跳转 */
+    private void addLoginPrompt(LinearLayout box, boolean withTitle) {
+        if (withTitle) {
+            TextView t = new TextView(this);
+            t.setText("登录后查看");
+            t.setTextSize(14);
+            t.setTextColor(TXT_SUB);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, dp(18), 0, dp(2));
+            box.addView(t);
+        }
+        TextView go = new TextView(this);
+        go.setText("前往登录页面");
+        go.setTextSize(13);
+        go.setTextColor(BLUE);
+        go.setGravity(Gravity.CENTER);
+        go.setPadding(0, dp(8), 0, dp(14));
+        go.setOnClickListener(v -> showLogin());
+        box.addView(go);
     }
 
     // ═══════════ 左侧菜单抽屉 ═══════════
