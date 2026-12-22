@@ -430,6 +430,7 @@ public class MainActivity extends Activity {
             ((ViewGroup) learnView.getParent()).removeView(learnView);
         }
         currentTab = tab;
+                if (tab != 1) dayWatch.removeCallbacksAndMessages(null);
                 if (tab == 0) showHome();
                 else if (tab == 1) showSchedule();
                 else if (tab == 2) showLearn();
@@ -591,15 +592,10 @@ public class MainActivity extends Activity {
             String u = etU.getText().toString().trim();
             String p = etP.getText().toString();
             if (u.isEmpty() || p.isEmpty()) { toast("学号密码都要填"); return; }
-            user = u; pass = p;
-            getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                    .putString("user", u).putString("pass", p).putBoolean("relogin", true)
-                    .putBoolean("guest_mode", false).apply();
-            Intent i = new Intent(this, SignService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
             api = new Api();
+            final String loginUser = u, loginPass = p;
 
-            // 先登录拿姓名，成功后再进课表（避免设置页还显示学号）
+            // 先登录验证，成功后才保存账号、启动守护并进入首页
             toast("正在登录…");
             new Thread(() -> {
                 String rn = "";
@@ -607,7 +603,7 @@ public class MainActivity extends Activity {
                 try {
                     Api.logoutAuth();                 // 换账号/重填：清旧会话与退避
                     sessionTried = true;
-                    JSONObject r = api.login(u, p);
+                    JSONObject r = api.login(loginUser, loginPass);
                     JSONObject d = r.optJSONObject("data");
                     boolean ok = d != null && !d.optString("access_token", "").isEmpty();
                     if (ok) {
@@ -622,14 +618,20 @@ public class MainActivity extends Activity {
                 final String nameF = rn;
                 final String errF = err;
                 ui.post(() -> {
-                    if (!nameF.isEmpty()) {
-                        getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                                .putString("realName", nameF)
-                                .putBoolean("relogin", false).apply();
-                        toast("欢迎回来，" + nameF);
-                    } else if (!errF.isEmpty()) {
-                        toast("登录异常：" + errF);
+                    if (!errF.isEmpty()) {
+                        toast("登录失败：" + errF);
+                        return;
                     }
+                    user = loginUser;
+                    pass = loginPass;
+                    android.content.SharedPreferences.Editor ed = getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                            .putString("user", loginUser).putString("pass", loginPass)
+                            .putBoolean("relogin", false).putBoolean("guest_mode", false);
+                    if (!nameF.isEmpty()) ed.putString("realName", nameF);
+                    ed.apply();
+                    toast(nameF.isEmpty() ? "登录成功" : "欢迎回来，" + nameF);
+                    Intent i = new Intent(this, SignService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
                     guestMode = false;
                     showHome();
                 });
@@ -2163,8 +2165,19 @@ public class MainActivity extends Activity {
                 .setPositiveButton("确定退出", (d, w) -> {
                     try { stopService(new Intent(this, SignService.class)); } catch (Exception ignored) {}
                     Api.logoutAuth();
-                    getSharedPreferences("cfg", MODE_PRIVATE).edit().clear().apply();
+                    SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
+                    SharedPreferences.Editor ed = sp.edit()
+                            .remove("user").remove("pass").remove("realName")
+                            .remove("relogin").remove("guest_mode")
+                            .remove("auth_token").remove("auth_expire")
+                            .remove("auth_lock_until").remove("running");
+                    // 只清自动签到记录（done_/brief_），保留主题、电费房间、学习通登录等其它设置
+                    for (String k : new java.util.ArrayList<>(sp.getAll().keySet())) {
+                        if (k.startsWith("done_") || k.startsWith("brief_")) ed.remove(k);
+                    }
+                    ed.apply();
                     user = ""; pass = "";
+                    guestMode = false;
                     api = new Api();
                     toast("已退出登录");
                     showLogin();
@@ -4160,6 +4173,7 @@ public class MainActivity extends Activity {
         cxBack.clear();
         settingsSubPage = false;
         drawerEnabled = true;
+        dayWatch.removeCallbacksAndMessages(null);
         if (navBar != null) navBar.setVisibility(View.VISIBLE);
         refreshNav();
         contentArea.removeAllViews();
@@ -4379,8 +4393,10 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 String today = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
                 if (!renderedDay.isEmpty() && !today.equals(renderedDay)) {
-                    api = new Api();
-                    showSchedule();
+                    if (currentTab == 1) {
+                        api = new Api();
+                        showSchedule();
+                    }
                     return;
                 }
                 dayWatch.postDelayed(this, 60_000);
@@ -4834,6 +4850,10 @@ public class MainActivity extends Activity {
         }
         // 登录页：返回直接退出，不跳过登录进首页
         if (currentTab == -1) {
+            if (guestMode) {
+                showHome();
+                return;
+            }
             super.onBackPressed();
             return;
         }
