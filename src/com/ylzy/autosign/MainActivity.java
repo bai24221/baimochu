@@ -541,14 +541,6 @@ public class MainActivity extends Activity {
                 root.removeView(s);
                 if (user.isEmpty() || pass.isEmpty()) showLogin(); else openWithSession();
                 checkNotice();
-                // 首次启动显示签名更换公告
-                try {
-                    SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
-                    if (!sp.getBoolean("sign_notice_v1", false)) {
-                        sp.edit().putBoolean("sign_notice_v1", true).apply();
-                        ui.postDelayed(this::showSignNotice, 600);
-                    }
-                } catch (Exception ignored) {}
             }, 280);
         }, 1350);
     }
@@ -2155,54 +2147,6 @@ public class MainActivity extends Activity {
             getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("notice_seen", id).apply();
             dlg.dismiss();
         });
-        box.addView(ok);
-
-        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        dlg.setContentView(box);
-        android.view.Window w = dlg.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-        dlg.show();
-    }
-
-    /** 签名更换公告（只弹一次） */
-    private void showSignNotice() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(roundRect(isDark ? Color.parseColor("#1A1D23") : Color.WHITE, 20, 0));
-        box.setPadding(dp(24), dp(22), dp(24), dp(16));
-
-        TextView title = new TextView(this);
-        title.setText("重要提示");
-        title.setTextSize(18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(TXT_MAIN);
-        box.addView(title);
-
-        TextView body = new TextView(this);
-        body.setText("智慧校园已更换应用签名。\n\n"
-                + "如果你是从旧版本升级过来的：\n"
-                + "· 需要先卸载旧版，再装新版\n"
-                + "· 卸载会清除学号密码、学习通登录态、头像\n\n"
-                + "如果你是刚安装的，可以忽略这条提示。");
-        body.setTextSize(13);
-        body.setTextColor(TXT_SUB);
-        body.setLineSpacing(dp(5), 1f);
-        body.setPadding(0, dp(16), 0, dp(8));
-        box.addView(body);
-
-        TextView ok = new TextView(this);
-        ok.setText("我知道了");
-        ok.setTextSize(15);
-        ok.setTypeface(Typeface.DEFAULT_BOLD);
-        ok.setTextColor(BLUE);
-        ok.setGravity(Gravity.END);
-        ok.setPadding(dp(4), dp(18), dp(4), dp(4));
-
-        final android.app.Dialog dlg = new android.app.Dialog(this);
-        ok.setOnClickListener(v -> dlg.dismiss());
         box.addView(ok);
 
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
