@@ -997,29 +997,29 @@ public class MainActivity extends Activity {
         contactLine.setPadding(0, dp(4), 0, dp(4));
         authorCard.addView(contactLine);
 
-        TextView emailLine = new TextView(this);
-        emailLine.setText("邮箱：huahuikuxie@163.com");
-        emailLine.setTextSize(13);
-        emailLine.setTextColor(TXT_MAIN);
-        emailLine.setPadding(0, dp(6), 0, dp(4));
-        emailLine.setOnClickListener(v -> {
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "huahuikuxie@163.com"));
-            toast("邮箱已复制");
-        });
-        authorCard.addView(emailLine);
-
         TextView qqLine = new TextView(this);
         qqLine.setText("QQ：2422108305");
         qqLine.setTextSize(13);
         qqLine.setTextColor(TXT_MAIN);
-        qqLine.setPadding(0, dp(4), 0, dp(4));
+        qqLine.setPadding(0, dp(6), 0, dp(4));
         qqLine.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("qq", "2422108305"));
             toast("QQ 已复制");
         });
         authorCard.addView(qqLine);
+
+        TextView emailLine = new TextView(this);
+        emailLine.setText("邮箱：huahuikuxie@163.com");
+        emailLine.setTextSize(13);
+        emailLine.setTextColor(TXT_MAIN);
+        emailLine.setPadding(0, dp(4), 0, dp(4));
+        emailLine.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "huahuikuxie@163.com"));
+            toast("邮箱已复制");
+        });
+        authorCard.addView(emailLine);
         col.addView(authorCard);
 
         View bottomPad = new View(this);
