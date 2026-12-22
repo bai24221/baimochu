@@ -193,10 +193,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        SecurePrefs.init(this);
         Api.initAuth(this);
         applyTheme();
-        user = getSharedPreferences("cfg", MODE_PRIVATE).getString("user", "");
-        pass = getSharedPreferences("cfg", MODE_PRIVATE).getString("pass", "");
+        user = SecurePrefs.getString(this, "user", "");
+        pass = SecurePrefs.getString(this, "pass", "");
         guestMode = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("guest_mode", false);
         root = new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -470,8 +471,7 @@ public class MainActivity extends Activity {
                     if (ok) {
                         String rn = api.realName();
                         if (rn != null && !rn.isEmpty()) {
-                            getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                                    .putString("realName", rn).apply();
+                            SecurePrefs.putString(this, "realName", rn);
                         }
                     } else {
                         msg = r.optString("msg", "账号或密码错误");
@@ -624,11 +624,11 @@ public class MainActivity extends Activity {
                     }
                     user = loginUser;
                     pass = loginPass;
-                    android.content.SharedPreferences.Editor ed = getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                            .putString("user", loginUser).putString("pass", loginPass)
-                            .putBoolean("relogin", false).putBoolean("guest_mode", false);
-                    if (!nameF.isEmpty()) ed.putString("realName", nameF);
-                    ed.apply();
+                    SecurePrefs.putString(this, "user", loginUser);
+                    SecurePrefs.putString(this, "pass", loginPass);
+                    if (!nameF.isEmpty()) SecurePrefs.putString(this, "realName", nameF);
+                    getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                            .putBoolean("relogin", false).putBoolean("guest_mode", false).apply();
                     toast(nameF.isEmpty() ? "登录成功" : "欢迎回来，" + nameF);
                     Intent i = new Intent(this, SignService.class);
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
@@ -734,7 +734,7 @@ public class MainActivity extends Activity {
 
         TextView nm = new TextView(this);
         final SharedPreferences cfgSp = getSharedPreferences("cfg", MODE_PRIVATE);
-        String savedName = cfgSp.getString("realName", "");
+        String savedName = SecurePrefs.getString(this, "realName", "");
         String showName = guestMode ? "未登录"
                 : !savedName.isEmpty() ? savedName
                 : (user.isEmpty() ? "未登录" : user);
@@ -749,7 +749,7 @@ public class MainActivity extends Activity {
                     if (!api.hasToken()) return;          // 不再自动登录，用已有会话
                     String rn = api.realName();
                     if (rn != null && !rn.isEmpty()) {
-                        cfgSp.edit().putString("realName", rn).apply();
+                        SecurePrefs.putString(this, "realName", rn);
                         ui.post(() -> { if (currentTab == 3) showSettings(); });
                     }
                 } catch (Exception ignored) {
@@ -2165,12 +2165,16 @@ public class MainActivity extends Activity {
                 .setPositiveButton("确定退出", (d, w) -> {
                     try { stopService(new Intent(this, SignService.class)); } catch (Exception ignored) {}
                     Api.logoutAuth();
+                    SecurePrefs.remove(this, "user");
+                    SecurePrefs.remove(this, "pass");
+                    SecurePrefs.remove(this, "realName");
+                    SecurePrefs.remove(this, "auth_token");
+                    SecurePrefs.remove(this, "auth_expire");
+                    SecurePrefs.remove(this, "auth_lock_until");
                     SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
                     SharedPreferences.Editor ed = sp.edit()
-                            .remove("user").remove("pass").remove("realName")
                             .remove("relogin").remove("guest_mode")
-                            .remove("auth_token").remove("auth_expire")
-                            .remove("auth_lock_until").remove("running");
+                            .remove("running");
                     // 只清自动签到记录（done_/brief_），保留主题、电费房间、学习通登录等其它设置
                     for (String k : new java.util.ArrayList<>(sp.getAll().keySet())) {
                         if (k.startsWith("done_") || k.startsWith("brief_")) ed.remove(k);
@@ -2214,7 +2218,7 @@ public class MainActivity extends Activity {
         contentArea.removeAllViews();
 
         if (cxApi == null) cxApi = new CxApi();
-        cxApi.cookie = getSharedPreferences("cfg", MODE_PRIVATE).getString("cx_cookie", "");
+        cxApi.cookie = SecurePrefs.getString(this, "cx_cookie", "");
 
         if (cxApi.loggedIn()) showCxCourses(); else showCxLogin();
         refreshNav();
@@ -2279,9 +2283,8 @@ public class MainActivity extends Activity {
                 final boolean ok = cxApi.login(ph, pw);
                 ui.post(() -> {
                     if (ok) {
-                        getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                                .putString("cx_cookie", cxApi.cookie)
-                                .putString("cx_phone", ph).apply();
+                        SecurePrefs.putString(this, "cx_cookie", cxApi.cookie);
+                        SecurePrefs.putString(this, "cx_phone", ph);
                         toast("登录成功");
                         showLearn();
                     } else {
@@ -2337,7 +2340,7 @@ public class MainActivity extends Activity {
         logout.setTextColor(TXT_SUB);
         logout.setPadding(dp(10), dp(4), 0, dp(4));
         logout.setOnClickListener(v -> {
-            getSharedPreferences("cfg", MODE_PRIVATE).edit().remove("cx_cookie").apply();
+            SecurePrefs.remove(this, "cx_cookie");
             cxApi = new CxApi();
             CookieManager.getInstance().removeAllCookies(null);
             toast("已退出学习通");
@@ -4014,7 +4017,7 @@ public class MainActivity extends Activity {
     /** 首页的作业列表（优先用缓存，避免每次切 Tab 都重新请求） */
     private void fillHomeWorks(final LinearLayout box) {
         if (cxApi == null) cxApi = new CxApi();
-        cxApi.cookie = getSharedPreferences("cfg", MODE_PRIVATE).getString("cx_cookie", "");
+        cxApi.cookie = SecurePrefs.getString(this, "cx_cookie", "");
 
         if (!cxApi.loggedIn()) {
             LinearLayout card = new LinearLayout(this);
@@ -5305,8 +5308,7 @@ public class MainActivity extends Activity {
 
     private void renderElectricity(boolean reload) {
         if (elecBody == null) return;
-        String meterId = getSharedPreferences("cfg", MODE_PRIVATE)
-                .getString(ELEC_METER_ID, "");
+        String meterId = SecurePrefs.getString(this, ELEC_METER_ID, "");
         elecBody.removeAllViews();
         if (meterId.isEmpty()) {
             showElectricRoomPicker();
@@ -5372,9 +5374,10 @@ public class MainActivity extends Activity {
     }
 
     private void clearElectricRoom() {
-        getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                .remove(ELEC_ROOM_NO).remove(ELEC_ROOM_NAME)
-                .remove(ELEC_ROOM_FULL).remove(ELEC_METER_ID).apply();
+        SecurePrefs.remove(this, ELEC_ROOM_NO);
+        SecurePrefs.remove(this, ELEC_ROOM_NAME);
+        SecurePrefs.remove(this, ELEC_ROOM_FULL);
+        SecurePrefs.remove(this, ELEC_METER_ID);
     }
 
     /** 选房第 1 步：宿舍楼列表。 */
@@ -5497,11 +5500,10 @@ public class MainActivity extends Activity {
                 final String[] m = ElectricityApi.meterOfRoom(r.roomNo);
                 final String full = (m.length > 1 && m[1] != null && !m[1].isEmpty())
                         ? m[1] : r.roomFull;
-                getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                        .putString(ELEC_ROOM_NO, r.roomNo)
-                        .putString(ELEC_ROOM_NAME, b.name + " " + r.roomName)
-                        .putString(ELEC_ROOM_FULL, full)
-                        .putString(ELEC_METER_ID, m[0]).apply();
+                SecurePrefs.putString(this, ELEC_ROOM_NO, r.roomNo);
+                SecurePrefs.putString(this, ELEC_ROOM_NAME, b.name + " " + r.roomName);
+                SecurePrefs.putString(this, ELEC_ROOM_FULL, full);
+                SecurePrefs.putString(this, ELEC_METER_ID, m[0]);
                 final ElectricityApi.Report rep = ElectricityApi.fetch(m[0]);
                 ui.post(() -> {
                     if (elecBody != null) showElectricDashboard(rep);
@@ -5711,7 +5713,7 @@ public class MainActivity extends Activity {
         footRow.setLayoutParams(flp);
 
         TextView roomTv = new TextView(this);
-        String saved = getSharedPreferences("cfg", MODE_PRIVATE).getString(ELEC_ROOM_NAME, "");
+        String saved = SecurePrefs.getString(this, ELEC_ROOM_NAME, "");
         roomTv.setText(saved);
         roomTv.setTextSize(12);
         roomTv.setTextColor(TXT_SUB);
