@@ -1598,6 +1598,21 @@ public class MainActivity extends Activity {
             org.json.JSONArray data = null;
             int state = -1;
 
+            // 优先走百度快递服务接口（能查到快递100免费接口拿不到的快递，比如极兔）
+            try {
+                org.json.JSONObject bd = queryBaiduExpress(no);
+                if (bd != null) {
+                    org.json.JSONArray bdArr = bd.optJSONArray("data");
+                    if (bdArr != null && bdArr.length() > 0) {
+                        okCom = bd.optString("com", "");
+                        okName = bd.optString("name", okCom);
+                        data = bdArr;
+                        state = bd.optInt("state", 0);
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            if (data == null) {
             // 自动识别：先用快递100的单号识别接口拿候选公司（覆盖冷门快递），
             // 再按候选顺序查物流；识别失败时回落到内置常用公司列表。
             java.util.LinkedHashMap<String, String> codes = new java.util.LinkedHashMap<>();
@@ -1618,13 +1633,17 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (Exception ignored) {}
-                String[][] fallback = {
-                        {"shunfeng", "顺丰"}, {"zhongtong", "中通"}, {"yuantong", "圆通"},
-                        {"yunda", "韵达"}, {"shentong", "申通"}, {"jd", "京东"},
-                        {"jtexpress", "极兔"}, {"ems", "邮政EMS"}, {"youzhengguonei", "邮政快递包裹"},
-                };
-                for (String[] f : fallback) {
-                    if (!codes.containsKey(f[0])) codes.put(f[0], f[1]);
+                // 只有识别接口完全没给出候选时，才回落到内置公司列表；
+                // 识别出公司后再乱试别的公司，快递100会对错误公司返回演示数据（如“小周 000-0000-0001”）。
+                if (codes.isEmpty()) {
+                    String[][] fallback = {
+                            {"shunfeng", "顺丰"}, {"zhongtong", "中通"}, {"yuantong", "圆通"},
+                            {"yunda", "韵达"}, {"shentong", "申通"}, {"jd", "京东"},
+                            {"jtexpress", "极兔"}, {"ems", "邮政EMS"}, {"youzhengguonei", "邮政快递包裹"},
+                    };
+                    for (String[] f : fallback) {
+                        if (!codes.containsKey(f[0])) codes.put(f[0], f[1]);
+                    }
                 }
             } else {
                 codes.put(com, com);
@@ -1638,7 +1657,7 @@ public class MainActivity extends Activity {
                             + "&temp=" + Math.random();
                     org.json.JSONObject jo = new org.json.JSONObject(httpGetText(u));
                     org.json.JSONArray arr = jo.optJSONArray("data");
-                    if (arr != null && arr.length() > 0) {
+                    if (arr != null && arr.length() > 0 && !isDemoExpress(arr)) {
                         org.json.JSONObject firstObj = arr.optJSONObject(0);
                         String first = firstObj == null ? "" : firstObj.optString("context", "");
                         if (!first.contains("查无结果")) {
@@ -1651,6 +1670,7 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception ignored) {}
             }
+            }
 
             final String fc = okCom;
             final String fn = okName;
@@ -1660,15 +1680,112 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** 快递100 的 GET 请求（统一 UA / Referer / 超时） */
+    /** 百度快递服务接口：先取搜索页里的 dataUrl/tokenV2，再查 alayn wise_express */
+    private org.json.JSONObject queryBaiduExpress(String no) {
+        String ua = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                String search = "https://www.baidu.com/s?wd="
+                        + java.net.URLEncoder.encode("快递单号查询 " + no, "UTF-8");
+                String page = httpGetText(search, ua, null);
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("\"dataUrl\":\"(https://alayn\\.baidu\\.com/express/[^\"]+)\"")
+                        .matcher(page);
+                if (!m.find()) continue;
+                String api = m.group(1).replace("&amp;", "&").replace("\\u0026", "&");
+                api += "&nu=" + java.net.URLEncoder.encode(no.toLowerCase(), "UTF-8")
+                        + "&com=kuaidi100";
+                String body = httpGetText(api, ua, "https://www.baidu.com/");
+                org.json.JSONObject root = new org.json.JSONObject(body);
+                org.json.JSONObject data = root.optJSONObject("data");
+                if (data == null || "1".equals(data.optString("hitAntibot", ""))) continue;
+                org.json.JSONObject info = data.optJSONObject("info");
+                if (info == null) continue;
+                org.json.JSONArray ctx = info.optJSONArray("context");
+                if (ctx == null || ctx.length() == 0) continue;
+
+                org.json.JSONArray out = new org.json.JSONArray();
+                java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
+                        "yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA);
+                for (int i = 0; i < ctx.length(); i++) {
+                    org.json.JSONObject o = ctx.optJSONObject(i);
+                    if (o == null) continue;
+                    long ts = o.optLong("time", 0);
+                    org.json.JSONObject row = new org.json.JSONObject();
+                    row.put("time", ts > 0 ? fmt.format(new java.util.Date(ts * 1000L)) : "");
+                    row.put("context", o.optString("desc", ""));
+                    out.put(row);
+                }
+                if (out.length() == 0) continue;
+                String com = data.optString("com", "");
+                org.json.JSONObject res = new org.json.JSONObject();
+                res.put("data", out);
+                res.put("com", com);
+                res.put("name", baiduCarrierName(com));
+                res.put("state", baiduState(info.optString("current", "")));
+                return res;
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    private String baiduCarrierName(String com) {
+        String c = com == null ? "" : com.toLowerCase(java.util.Locale.US);
+        switch (c) {
+            case "jt": return "极兔速递";
+            case "sf": return "顺丰速运";
+            case "zto": case "zt": return "中通快递";
+            case "yto": case "yt": return "圆通速递";
+            case "yd": return "韵达快递";
+            case "sto": case "st": return "申通快递";
+            case "jd": return "京东物流";
+            case "ems": case "yz": return "邮政EMS";
+            default: return com == null || com.isEmpty() ? "快递" : com;
+        }
+    }
+
+    private int baiduState(String cur) {
+        if (cur == null) return 0;
+        if (cur.contains("签收")) return 3;
+        if (cur.contains("派送") || cur.contains("派件")) return 5;
+        if (cur.contains("退回") || cur.contains("退签")) return 6;
+        if (cur.contains("疑难")) return 2;
+        if (cur.contains("揽收") || cur.contains("取件")) return 1;
+        return 0;
+    }
+
+    /** 快递100 对错误/不支持的公司偶尔会返回演示数据：识别并丢弃 */
+    private boolean isDemoExpress(org.json.JSONArray arr) {
+        if (arr == null || arr.length() == 0) return false;
+        java.util.HashSet<String> seconds = new java.util.HashSet<>();
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            String ctx = o.optString("context", "");
+            if (ctx.contains("000-0000-0001") || ctx.contains("小周")) return true;
+            String t = o.optString("time", "");
+            if (t.length() >= 19) seconds.add(t.substring(14, 19));
+        }
+        // 演示数据的事件时间都是“同一秒 + 整点间隔”，真实物流几乎不会如此
+        return arr.length() >= 3 && seconds.size() == 1;
+    }
+
+    /** GET 请求（默认快递100的 UA / Referer） */
     private String httpGetText(String url) throws Exception {
+        return httpGetText(url,
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+                "https://www.kuaidi100.com/");
+    }
+
+    private String httpGetText(String url, String ua, String referer) throws Exception {
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
                 new java.net.URL(url).openConnection();
-        conn.setRequestProperty("User-Agent",
-                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36");
-        conn.setRequestProperty("Referer", "https://www.kuaidi100.com/");
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(10000);
+        conn.setRequestProperty("User-Agent", ua);
+        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
+        if (referer != null) conn.setRequestProperty("Referer", referer);
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(20000);
         int code = conn.getResponseCode();
         java.io.InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
         if (in == null) { conn.disconnect(); return ""; }
@@ -1740,7 +1857,9 @@ public class MainActivity extends Activity {
             return b.optString("ftime", "").compareTo(a.optString("ftime", ""));
         });
 
-        for (int i = 0; i < items.size() && i < 20; i++) {
+        final java.util.List<View> rows = new java.util.ArrayList<>();
+        int limit = Math.min(items.size(), 20);
+        for (int i = 0; i < limit; i++) {
             org.json.JSONObject o = items.get(i);
             String time = o.optString("time", "");
             String ctx = o.optString("context", "");
@@ -1770,7 +1889,25 @@ public class MainActivity extends Activity {
             c2.setPadding(0, dp(2), 0, 0);
             tx.addView(c2);
             row.addView(tx);
+            if (i >= 3) row.setVisibility(View.GONE);
+            rows.add(row);
             box.addView(row);
+        }
+        if (limit > 3) {
+            final boolean[] expanded = {false};
+            TextView toggle = new TextView(this);
+            toggle.setText("展开 ∨");
+            toggle.setTextSize(12);
+            toggle.setTextColor(BLUE);
+            toggle.setPadding(dp(2), dp(8), 0, dp(4));
+            toggle.setOnClickListener(v -> {
+                expanded[0] = !expanded[0];
+                for (int k = 3; k < rows.size(); k++) {
+                    rows.get(k).setVisibility(expanded[0] ? View.VISIBLE : View.GONE);
+                }
+                toggle.setText(expanded[0] ? "收起 ∧" : "展开 ∨");
+            });
+            box.addView(toggle);
         }
     }
 
