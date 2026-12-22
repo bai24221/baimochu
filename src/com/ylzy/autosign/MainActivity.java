@@ -2603,6 +2603,32 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** WebView 外部协议白名单：未知 scheme 直接拦截，避免触发任意 Activity */
+    private boolean handleWebViewScheme(String u) {
+        if (u == null) return false;
+        String scheme;
+        try {
+            scheme = android.net.Uri.parse(u).getScheme();
+        } catch (Throwable t) {
+            return true;
+        }
+        if (scheme == null) return true;
+        scheme = scheme.toLowerCase(java.util.Locale.US);
+        if (scheme.equals("javascript") || scheme.equals("about") || scheme.equals("data")) {
+            return false;
+        }
+        if (scheme.equals("http") || scheme.equals("https")) return false;
+        if (scheme.equals("weixin") || scheme.equals("alipays") || scheme.equals("alipay")
+                || scheme.equals("mqq") || scheme.equals("chaoxingshareback")) {
+            try {
+                Intent ext = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u));
+                if (scheme.equals("chaoxingshareback")) ext.setPackage("com.chaoxing.mobile");
+                startActivity(ext);
+            } catch (Exception ignored) {}
+        }
+        return true;
+    }
+
     private void handleScanText(String text) {
         if (text == null || text.isEmpty()) return;
         final String raw = text.trim();
@@ -2736,21 +2762,7 @@ public class MainActivity extends Activity {
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String u) {
-                if (u == null) return false;
-                // javascript: 交给 WebView 自己执行（按钮很多是这个）
-                if (u.startsWith("javascript:")) return false;
-                // 微信/支付宝等外部协议交给系统
-                if (u.startsWith("weixin://") || u.startsWith("alipays://")
-                        || u.startsWith("alipay://") || u.startsWith("mqq://")) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); return true; }
-                    catch (Exception e) { return true; }
-                }
-                // 其它非 http 协议也交给系统
-                if (!u.startsWith("http")) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); return true; }
-                    catch (Exception e) { return true; }
-                }
-                return false;   // http(s) 留在 WebView 里
+                return handleWebViewScheme(u);
             }
 
             @Override
@@ -3040,6 +3052,19 @@ public class MainActivity extends Activity {
             toast("未安装学习通 App");
             return;
         }
+        // 优先用学习通分享回调深链打开具体作业/考试页
+        if (url != null && !url.isEmpty()) {
+            try {
+                String deep = "chaoxingshareback://jump?sharebacktype=1&url="
+                        + java.net.URLEncoder.encode(url, "UTF-8")
+                        + "&title=" + java.net.URLEncoder.encode(title == null ? "" : title, "UTF-8");
+                Intent d = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(deep));
+                d.setPackage(pkg);
+                d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(d);
+                return;
+            } catch (Throwable ignored) {}
+        }
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
             if (i != null) {
@@ -3243,11 +3268,7 @@ public class MainActivity extends Activity {
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url != null && (url.startsWith("weixin://") || url.startsWith("alipays://"))) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (Exception ignored) {}
-                    return true;
-                }
-                return false;
+                return handleWebViewScheme(url);
             }
         });
         wv.setWebChromeClient(new WebChromeClient());
