@@ -213,7 +213,12 @@ public class ElectricityApi {
         rep.balance = parseDouble(rv.optString("remainPower"));
         rep.unit = rv.optString("remainName", "度");
         if (rep.unit.isEmpty()) rep.unit = "度";
-        rep.readTime = rv.optString("readTime", "");
+        // 数据截至：优先用平台本次查询时间 LastQueryDate（每次刷新都会更新），
+        // 缺失时回落到电表抄表时间 readTime
+        String readTime = rv.optString("readTime", "");
+        String lastQuery = rv.optString("LastQueryDate", "");
+        rep.readTime = (lastQuery != null && !lastQuery.trim().isEmpty())
+                ? lastQuery.trim() : readTime;
         rep.roomFull = rv.optString("U_name", "");
 
         java.util.Calendar now = java.util.Calendar.getInstance();
