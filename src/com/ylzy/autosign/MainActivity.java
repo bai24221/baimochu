@@ -49,7 +49,7 @@ import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    // 更新检查多地址兜底：GitHub Pages 国内不稳，失败就试自己的服务器
+    // 更新检查多地址兜底：GitHub raw 失败就试 GitHub Pages
     private static final String[] UPDATE_URLS = {
         "https://raw.githubusercontent.com/bai24221/baimochu/main/version.json",  // 无 CDN 缓存，首选
         "https://bai24221.github.io/baimochu/version.json",                       // Pages 备用
