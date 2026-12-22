@@ -164,7 +164,8 @@ public class MainActivity extends Activity {
     private int curWeekNo = 0;
 
     // ---- 单日课表 ----
-    private TextView weekPrevBtn, weekNextBtn, weekText;
+    private View weekPrevBtn, weekNextBtn;
+    private TextView weekText;
     private final List<JSONObject> allCourses = new ArrayList<>();  // 每项带 day 字段
     private final Handler dayWatch = new Handler(Looper.getMainLooper());
 
@@ -4232,14 +4233,7 @@ public class MainActivity extends Activity {
         weekBar.setGravity(Gravity.CENTER_VERTICAL);
         weekBar.setPadding(dp(4), dp(4), dp(4), dp(6));
 
-        weekPrevBtn = new TextView(this);
-        weekPrevBtn.setText("‹");
-        weekPrevBtn.setTextSize(24);
-        weekPrevBtn.setGravity(Gravity.CENTER);
-        weekPrevBtn.setTextColor(BLUE);
-        weekPrevBtn.setBackground(roundRect(CARD, 20, 0));
-        weekPrevBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        weekPrevBtn.setOnClickListener(v -> switchWeek(-1));
+        weekPrevBtn = weekNavButton(R.drawable.ic_chevron_left, v -> switchWeek(-1));
 
         weekText = new TextView(this);
         weekText.setTextSize(16);
@@ -4251,14 +4245,7 @@ public class MainActivity extends Activity {
         weekText.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        weekNextBtn = new TextView(this);
-        weekNextBtn.setText("›");
-        weekNextBtn.setTextSize(24);
-        weekNextBtn.setGravity(Gravity.CENTER);
-        weekNextBtn.setTextColor(BLUE);
-        weekNextBtn.setBackground(roundRect(CARD, 20, 0));
-        weekNextBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        weekNextBtn.setOnClickListener(v -> switchWeek(1));
+        weekNextBtn = weekNavButton(R.drawable.ic_chevron_right, v -> switchWeek(1));
 
         weekBar.addView(weekPrevBtn);
         weekBar.addView(weekText);
@@ -5838,6 +5825,21 @@ public class MainActivity extends Activity {
         ElectricityApi.Day d = elecDays.get(idx);
         elecPill.setText(String.format(Locale.US, "%s · %.2f %s",
                 elecShortDate(d.date), d.value, elecUnit));
+    }
+
+    /** 课表左右切换周次的圆形按钮：矢量箭头居中、粗线条、随主题强调色 */
+    private View weekNavButton(int iconRes, View.OnClickListener onClick) {
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(roundRect(CARD, 20, 0));
+        box.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        box.setOnClickListener(onClick);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(BLUE);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(24), dp(24));
+        lp.gravity = Gravity.CENTER;
+        box.addView(iv, lp);
+        return box;
     }
 
     // ═══════════ UI 辅助 ═══════════
