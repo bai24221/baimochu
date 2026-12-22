@@ -48,6 +48,7 @@ public final class SecurePrefs {
             SharedPreferences sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             SharedPreferences.Editor ed = sp.edit();
             boolean changed = false;
+            boolean failed = false;
             for (String k : SENSITIVE) {
                 if (!sp.contains(k)) continue;
                 Object old = sp.getAll().get(k);
@@ -58,6 +59,7 @@ public final class SecurePrefs {
                         changed = true;
                     } catch (Throwable t) {
                         // 加密失败时保留明文，等下次再迁移，避免丢数据
+                        failed = true;
                         continue;
                     }
                 }
@@ -65,7 +67,8 @@ public final class SecurePrefs {
                 changed = true;
             }
             if (changed) ed.apply();
-            inited = true;
+            // 有字段迁移失败就不标记已初始化，下次读取时重试加密
+            inited = !failed;
         }
     }
 
