@@ -103,11 +103,10 @@ public class UpdateDialog {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(0, dp(16), 0, 0);
 
-        TextView icon = new TextView(act);
-        icon.setText("🎓");
-        icon.setTextSize(34);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(round(ICON_BG, 16));
+        android.widget.ImageView icon = new android.widget.ImageView(act);
+        icon.setImageResource(R.mipmap.ic_launcher);
+        icon.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        icon.setBackground(null);
         head.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
         LinearLayout titles = new LinearLayout(act);
