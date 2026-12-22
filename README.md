@@ -11,7 +11,7 @@
 - **手动签到**：可签到的课点一下立即签到
 - **签到状态**：已签到 / 立即签到 / 未签到 / —
 - **课程提醒**：每天 07:30 / 14:10 / 19:00 推送当天课程
-- **外观设置**：深浅色、九套配色、卡片浓度
+- **个性化**：深浅色、九套配色、卡片浓度
 - **学习通**：内嵌课程与作业（网页版）
 - **应用内更新**：检查版本、下载、自动安装
 
@@ -41,7 +41,7 @@ qemu-x86_64-static -L /root/x86root $ANDROID_HOME/build-tools/34.0.0/aapt2 versi
 
 ```
 src/com/ylzy/autosign/
-├── MainActivity.java      界面、课表、外观设置
+├── MainActivity.java      界面、课表、个性化
 ├── SignService.java       签到守护、通知
 ├── Api.java               平台接口 + RSA 加密
 ├── UpdateDialog.java      更新弹窗
