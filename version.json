@@ -1,9 +1,9 @@
 {
-  "versionCode": 218,
-  "versionName": "3.0.11",
+  "versionCode": 219,
+  "versionName": "3.0.12",
   "size": "737 KB",
-  "sha256": "ab697fc892bdb33681d36e865511bb8147ca0273894fb4e37ee4e5f16e0716cf",
+  "sha256": "1199917019681527629a1d69399f0665f7e7215ee500a5576234107fc7d7d043",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "讨论入口改用学习通 CLIENT_OPEN_GROUP 的课程讨论分支打开原生 TopicListActivity 讨论列表页"
+  "notes": "修正 CLIENT_OPEN_GROUP 课程讨论参数：使用 role=1 走原生课程加载分支，并优先从 gas/clazz 取班级 bbsid"
 }
