@@ -3180,8 +3180,12 @@ public class MainActivity extends Activity {
         row.addView(arrow);
 
         row.setOnClickListener(v -> {
-            cxBack.push(() -> showCxTasks(course));
-            openCxCourse(course);
+            if (task.url != null && !task.url.isEmpty()) {
+                openInChaoxingApp(task.url, task.title);
+            } else {
+                cxBack.push(() -> showCxTasks(course));
+                openCxCourse(course);
+            }
         });
         // 分隔线
         LinearLayout wrap = new LinearLayout(this);
