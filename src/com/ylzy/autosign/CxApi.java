@@ -173,6 +173,7 @@ class CxApi {
             String html = get(url);
             if (html == null || html.isEmpty()) return out;
             String fid = "";
+            String puid = "";
             try {
                 java.util.regex.Matcher mf = java.util.regex.Pattern
                         .compile("id=\"fid\"[^>]*value=\"([^\"]*)\"").matcher(html);
@@ -181,6 +182,14 @@ class CxApi {
                     java.util.regex.Matcher mf2 = java.util.regex.Pattern
                             .compile("value=\"([^\"]*)\"[^>]*id=\"fid\"").matcher(html);
                     if (mf2.find()) fid = mf2.group(1);
+                }
+                java.util.regex.Matcher mp = java.util.regex.Pattern
+                        .compile("id=\"puid\"[^>]*value=\"([^\"]*)\"").matcher(html);
+                if (mp.find()) puid = mp.group(1);
+                if (puid.isEmpty()) {
+                    java.util.regex.Matcher mp2 = java.util.regex.Pattern
+                            .compile("value=\"([^\"]*)\"[^>]*id=\"puid\"").matcher(html);
+                    if (mp2.find()) puid = mp2.group(1);
                 }
             } catch (Exception ignored) {}
 
@@ -254,8 +263,58 @@ class CxApi {
 
                 if (!t.title.isEmpty()) out.add(t);
             }
+
+            // 用原生任务接口补充每条任务真正的 App 内 URL（extraInfo.url）
+            if (!puid.isEmpty()) {
+                java.util.Map<String, String> appUrls = fetchTaskAppUrls(co, puid);
+                for (Task t : out) {
+                    String u = appUrls.get(t.id);
+                    if (u != null && u.startsWith("http")) t.url = u;
+                }
+            }
         } catch (Exception ignored) {}
         return out;
+    }
+
+    /** 原生任务列表接口：ppt/taskAPI/getList，递归提取 ClassTask.extraInfo.url */
+    private java.util.Map<String, String> fetchTaskAppUrls(Course co, String puid) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        int[][] combos = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
+        for (int[] cb : combos) {
+            if (!out.isEmpty()) break;
+            try {
+                String u = "https://mobilelearn.chaoxing.com/ppt/taskAPI/getList"
+                        + "?courseId=" + co.courseId + "&classId=" + co.clazzId
+                        + "&uid=" + URLEncoder.encode(puid, "UTF-8")
+                        + "&status=" + cb[0] + "&type=0&mcode=&role=" + cb[1];
+                String js = get(u);
+                if (js == null || js.isEmpty()) continue;
+                collectTaskUrls(new JSONObject(js), out);
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
+    private void collectTaskUrls(Object node, java.util.Map<String, String> out) {
+        try {
+            if (node instanceof JSONObject) {
+                JSONObject o = (JSONObject) node;
+                String aid = o.optString("aid", "");
+                String extra = o.optString("extraInfo", "");
+                if (!aid.isEmpty() && !extra.isEmpty()) {
+                    try {
+                        JSONObject ex = new JSONObject(extra);
+                        String u = ex.optString("url", "");
+                        if (u.startsWith("http")) out.put(aid, u);
+                    } catch (Exception ignored) {}
+                }
+                java.util.Iterator<String> it = o.keys();
+                while (it.hasNext()) collectTaskUrls(o.opt(it.next()), out);
+            } else if (node instanceof JSONArray) {
+                JSONArray a = (JSONArray) node;
+                for (int i = 0; i < a.length(); i++) collectTaskUrls(a.opt(i), out);
+            }
+        } catch (Exception ignored) {}
     }
 
     /** 作业项（带深链） */
@@ -440,13 +499,37 @@ class CxApi {
                         + "&cpi=" + (cpi.isEmpty() ? "0" : cpi)
                         + "&ut=s&knowledgeEnc=";
             }
-            return "https://mooc1.chaoxing.com/mooc-ans/bbscircle/grouptopic"
+            String desktop = "https://mooc1.chaoxing.com/mooc-ans/bbscircle/grouptopic"
                     + "?courseId=" + co.courseId
                     + "&clazzid=" + co.clazzId
                     + "&showChooseClazzId=" + co.clazzId
                     + "&ut=s&enc=" + enc
                     + (cpi.isEmpty() ? "" : "&cpi=" + cpi)
                     + (openc.isEmpty() ? "" : "&openc=" + openc);
+            // gas 接口拿不到 bbsid 时，从桌面讨论页 HTML 里再找一次
+            try {
+                String dh = get(desktop);
+                if (dh != null && !dh.isEmpty()) {
+                    java.util.regex.Matcher mb = java.util.regex.Pattern
+                            .compile("bbsid[\"']?\\s*[:=]\\s*[\"']([^\"']+)").matcher(dh);
+                    if (mb.find()) {
+                        bbsid = mb.group(1);
+                    } else {
+                        java.util.regex.Matcher mb2 = java.util.regex.Pattern
+                                .compile("bbsid=([^&\"'\\s]+)").matcher(dh);
+                        if (mb2.find()) bbsid = mb2.group(1);
+                    }
+                }
+            } catch (Exception ignored) {}
+            if (!bbsid.isEmpty()) {
+                return "https://groupweb.chaoxing.com/res/app/course/topics.html?bbsid="
+                        + URLEncoder.encode(bbsid, "UTF-8")
+                        + "&courseId=" + co.courseId
+                        + "&chapterId=&classId=" + co.clazzId
+                        + "&cpi=" + (cpi.isEmpty() ? "0" : cpi)
+                        + "&ut=s&knowledgeEnc=";
+            }
+            return desktop;
         } catch (Exception e) {
             return courseUrl(co);
         }
