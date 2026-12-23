@@ -3106,10 +3106,14 @@ public class MainActivity extends Activity {
     /** 打开讨论区 */
     private void openDiscussion(final CxApi.Course c) {
         toast("正在打开讨论区…");
-        new Thread(() -> {
-            final String url = cxApi.discussionUrl(c);
-            ui.post(() -> openInChaoxingApp(url, c.name + " · 讨论"));
-        }).start();
+        // 通过学习通 WebView 的 JS Bridge 直接启动原生讨论页
+        // （学习通内置协议 CLIENT_OPEN_DISCUSS_TASK）
+        String url = "https://bai24221.github.io/baimochu/bridge.html"
+                + "?protocol=CLIENT_OPEN_DISCUSS_TASK"
+                + "&courseId=" + android.net.Uri.encode(c.courseId)
+                + "&classId=" + android.net.Uri.encode(c.clazzId)
+                + "&activeId=0";
+        openInChaoxingApp(url, c.name + " · 讨论");
     }
 
     /** 固定入口行（讨论 / 作业考试） */
