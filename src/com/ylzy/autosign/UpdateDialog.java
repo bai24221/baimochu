@@ -249,6 +249,113 @@ public class UpdateDialog {
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
     }
 
+    private java.util.List<String> buildDownloadUrls() {
+        java.util.ArrayList<String> list = new java.util.ArrayList<>();
+        String primary = info.optString("url", "");
+        if (!primary.isEmpty()) list.add(primary);
+        String[] mirrors = {
+                "https://bai24221.github.io/baimochu/app.apk",
+                "https://ghproxy.net/https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
+                "https://gh-proxy.com/https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
+                "https://github.moeyy.xyz/https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk"
+        };
+        for (String u : mirrors) {
+            if (!list.contains(u)) list.add(u);
+        }
+        return list;
+    }
+
+    private File downloadAndValidate(String url, String verName) throws Exception {
+        java.io.InputStream in = null;
+        java.io.FileOutputStream out = null;
+        File apk = null;
+        try {
+            String bust = url + (url.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                    new java.net.URL(bust).openConnection();
+            conn.setUseCaches(false);
+            conn.setDefaultUseCaches(false);
+            conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+            conn.setRequestProperty("Pragma", "no-cache");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "YLZY-Autosign");
+            conn.connect();
+            long total = conn.getContentLength();
+
+            File dir = act.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) dir = act.getCacheDir();
+            if (!dir.exists()) dir.mkdirs();
+            apk = new File(dir, "智慧校园-" + verName + ".apk");
+            if (apk.exists() && !apk.delete()) { /* 忽略 */ }
+
+            in = conn.getInputStream();
+            out = new java.io.FileOutputStream(apk);
+            byte[] buf = new byte[8192];
+            long done = 0;
+            int n;
+            long lastUi = 0;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                done += n;
+                long nowMs = System.currentTimeMillis();
+                if (nowMs - lastUi > 200 || (total > 0 && done >= total)) {
+                    lastUi = nowMs;
+                    final long d = done, t = total;
+                    ui.post(() -> showProgress(d, t));
+                }
+            }
+            out.flush();
+            out.close();
+            out = null;
+
+            long realSize = apk.length();
+            if (total > 0 && realSize != total) {
+                throw new Exception("下载不完整（" + realSize + "/" + total + " 字节），请重试");
+            }
+            if (!isValidZip(apk)) {
+                throw new Exception("安装包校验失败，请重试");
+            }
+            int expectCode = info.optInt("versionCode", 0);
+            if (expectCode > 0) {
+                android.content.pm.PackageInfo pi = act.getPackageManager()
+                        .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                long gotCode = 0;
+                String gotName = "";
+                if (pi != null) {
+                    gotName = pi.versionName == null ? "" : pi.versionName;
+                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        gotCode = pi.getLongVersionCode();
+                    } else {
+                        gotCode = pi.versionCode;
+                    }
+                }
+                if (gotCode != expectCode) {
+                    throw new Exception(gotCode == 0
+                            ? "安装包解析失败，请稍后重试"
+                            : "下载到的还是旧版本 " + gotName
+                            + "，GitHub 缓存还没刷新，请过几分钟再试");
+                }
+            }
+            String wantSha = info.optString("sha256", "");
+            if (!wantSha.isEmpty()) {
+                String gotSha = sha256Hex(apk);
+                if (!wantSha.equalsIgnoreCase(gotSha)) {
+                    apk.delete();
+                    throw new Exception("安装包校验失败（SHA256 不一致），请重试");
+                }
+            }
+            if (!signatureMatches(apk)) {
+                apk.delete();
+                throw new Exception("安装包签名不一致，拒绝安装");
+            }
+            return apk;
+        } finally {
+            try { if (in != null) in.close(); } catch (Exception ignored) {}
+            try { if (out != null) out.close(); } catch (Exception ignored) {}
+        }
+    }
+
     private void startDownload(LinearLayout progBox, TextView go) {
         if (downloading) { dismiss(); return; }
 
@@ -271,171 +378,54 @@ public class UpdateDialog {
             return;
         }
 
-        final String url = info.optString("url", "");
-        if (url.isEmpty()) { toast("下载地址为空"); return; }
+        java.util.List<String> urls = buildDownloadUrls();
+        if (urls.isEmpty()) { toast("下载地址为空"); return; }
 
         downloading = true;
         progBox.setVisibility(View.VISIBLE);
         go.setText("后台运行");
         tvPercent.setText("正在连接…");
+        final String verName = info.optString("versionName", "new");
+        final String verNew = info.optString("versionName", "");
+        final String verCur = info.optString("currentVersion", "");
 
         new Thread(() -> {
-            java.io.InputStream in = null;
-            java.io.FileOutputStream out = null;
-            File apk = null;
-            try {
-                // 加时间戳 + 禁用缓存，避免拿到上次下载的旧包
-                String bust = url + (url.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
-                java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
-                        new java.net.URL(bust).openConnection();
-                conn.setUseCaches(false);
-                conn.setDefaultUseCaches(false);
-                conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
-                conn.setRequestProperty("Pragma", "no-cache");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(60000);
-                conn.setRequestProperty("User-Agent", "YLZY-Autosign");
-                conn.connect();
-                long total = conn.getContentLength();
-
-                String verName = info.optString("versionName", "new");
-                File dir = act.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
-                if (dir == null) dir = act.getCacheDir();
-                if (!dir.exists()) dir.mkdirs();
-                apk = new File(dir, "智慧校园-" + verName + ".apk");
-                if (apk.exists() && !apk.delete()) { /* 忽略 */ }
-
-                in = conn.getInputStream();
-                out = new java.io.FileOutputStream(apk);
-                byte[] buf = new byte[8192];
-                long done = 0;
-                int n;
-                long lastUi = 0;
-                while ((n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                    done += n;
-                    long nowMs = System.currentTimeMillis();
-                    if (nowMs - lastUi > 200 || (total > 0 && done >= total)) {
-                        lastUi = nowMs;
-                        final long d = done, t = total;
-                        ui.post(() -> showProgress(d, t));
-                    }
-                }
-                out.flush();
-                out.close();
-                out = null;
-
-                // ---- 校验：大小必须与 Content-Length 一致 ----
-                long realSize = apk.length();
-                if (total > 0 && realSize != total) {
-                    final String err = "下载不完整（" + realSize + "/" + total + " 字节），请重试";
+            String lastErr = "下载失败";
+            int index = 0;
+            for (final String url : urls) {
+                index++;
+                final int curIndex = index;
+                ui.post(() -> tvTip.setText("正在连接下载源 " + curIndex + "/" + urls.size()));
+                try {
+                    File apk = downloadAndValidate(url, verName);
+                    final long totalBytes = apk.length();
                     ui.post(() -> {
-                        tvPercent.setText("下载失败");
-                        tvTip.setText(err);
-                        toast(err);
-                        downloading = false;
+                        tvPercent.setText("下载完成");
+                        bar.setProgress(100);
+                        tvSize.setText(fmt(totalBytes) + " / " + fmt(totalBytes));
+                        tvTip.setText("安装包已保存：" + apk.getName());
+
+                        new android.app.AlertDialog.Builder(act)
+                                .setTitle("下载完成")
+                                .setMessage((verCur.isEmpty() ? "" : "当前 " + verCur + " → ")
+                                        + verNew + "\n" + fmt(totalBytes) + " · 覆盖安装\n\n"
+                                        + "安装包：" + apk.getName())
+                                .setNegativeButton("稍后", (d, w) -> toast("已保存到 App 下载目录，可稍后手动安装"))
+                                .setPositiveButton("立即安装", (d, w) -> installFile(apk))
+                                .show();
                     });
                     return;
+                } catch (Exception e) {
+                    lastErr = e.getMessage() == null ? e.toString() : e.getMessage();
                 }
-                // ---- 校验：必须是合法 ZIP（APK 头部 PK\003\004）----
-                if (!isValidZip(apk)) {
-                    final String err = "安装包校验失败，请重试";
-                    ui.post(() -> {
-                        tvPercent.setText("下载失败");
-                        tvTip.setText(err);
-                        toast(err);
-                        downloading = false;
-                    });
-                    return;
-                }
-                // ---- 校验：下载下来的 APK 版本必须等于 version.json 里的 versionCode ----
-                int expectCode = info.optInt("versionCode", 0);
-                if (expectCode > 0) {
-                    android.content.pm.PackageInfo pi = act.getPackageManager()
-                            .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
-                    long gotCode = 0;
-                    String gotName = "";
-                    if (pi != null) {
-                        gotName = pi.versionName == null ? "" : pi.versionName;
-                        if (android.os.Build.VERSION.SDK_INT >= 28) {
-                            gotCode = pi.getLongVersionCode();
-                        } else {
-                            gotCode = pi.versionCode;
-                        }
-                    }
-                    if (gotCode != expectCode) {
-                        final String err = gotCode == 0
-                                ? "安装包解析失败，请稍后重试"
-                                : "下载到的还是旧版本 " + gotName
-                                + "，GitHub 缓存还没刷新，请过几分钟再试";
-                        ui.post(() -> {
-                            tvPercent.setText("下载失败");
-                            tvTip.setText(err);
-                            toast(err);
-                            downloading = false;
-                        });
-                        return;
-                    }
-                }
-                // ---- 校验：SHA256 必须与 version.json 一致 ----
-                String wantSha = info.optString("sha256", "");
-                if (!wantSha.isEmpty()) {
-                    String gotSha = sha256Hex(apk);
-                    if (!wantSha.equalsIgnoreCase(gotSha)) {
-                        apk.delete();
-                        final String err = "安装包校验失败（SHA256 不一致），请重试";
-                        ui.post(() -> {
-                            tvPercent.setText("下载失败");
-                            tvTip.setText(err);
-                            toast(err);
-                            downloading = false;
-                        });
-                        return;
-                    }
-                }
-                // ---- 校验：下载包签名必须与当前 App 一致 ----
-                if (!signatureMatches(apk)) {
-                    apk.delete();
-                    final String err = "安装包签名不一致，拒绝安装";
-                    ui.post(() -> {
-                        tvPercent.setText("下载失败");
-                        tvTip.setText(err);
-                        toast(err);
-                        downloading = false;
-                    });
-                    return;
-                }
-
-                final long totalBytes = realSize;
-                final File apkFinal = apk;
-                final String verNew = info.optString("versionName", "");
-                final String verCur = info.optString("currentVersion", "");
-                ui.post(() -> {
-                    tvPercent.setText("下载完成");
-                    bar.setProgress(100);
-                    tvSize.setText(fmt(totalBytes) + " / " + fmt(totalBytes));
-                    tvTip.setText("安装包已保存：" + apkFinal.getName());
-
-                    new android.app.AlertDialog.Builder(act)
-                            .setTitle("下载完成")
-                            .setMessage((verCur.isEmpty() ? "" : "当前 " + verCur + " → ")
-                                    + verNew + "\n" + fmt(totalBytes) + " · 覆盖安装\n\n"
-                                    + "安装包：" + apkFinal.getName())
-                            .setNegativeButton("稍后", (d, w) -> toast("已保存到 App 下载目录，可稍后手动安装"))
-                            .setPositiveButton("立即安装", (d, w) -> installFile(apkFinal))
-                            .show();
-                });
-            } catch (Exception e) {
-                final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
-                ui.post(() -> {
-                    tvPercent.setText("下载失败");
-                    tvTip.setText(msg);
-                    toast("下载失败：" + msg);
-                });
-            } finally {
-                try { if (in != null) in.close(); } catch (Exception ignored) {}
-                try { if (out != null) out.close(); } catch (Exception ignored) {}
             }
+            final String err = lastErr;
+            ui.post(() -> {
+                tvPercent.setText("下载失败");
+                tvTip.setText(err);
+                toast("下载失败：" + err);
+                downloading = false;
+            });
         }).start();
     }
 
