@@ -114,3 +114,4 @@
 | 3.0.10 | 217 | 讨论入口改为通过学习通 JS Bridge 协议 CLIENT_OPEN_DISCUSS_TASK 打开原生 ClassTopicDiscussionActivity，不再打开网页版讨论区 |
 | 3.0.11 | 218 | 讨论入口改用学习通 CLIENT_OPEN_GROUP 的课程讨论分支打开原生 TopicListActivity 讨论列表页 |
 | 3.0.12 | 219 | 修正 CLIENT_OPEN_GROUP 课程讨论参数：使用 role=1 走原生课程加载分支，并优先从 gas/clazz 取班级 bbsid |
+| 3.0.13 | 220 | 1. 讨论入口改回原网页版讨论区（仍通过学习通打开） |
