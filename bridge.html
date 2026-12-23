@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>正在打开学习通</title>
+<style>
+html,body{margin:0;height:100%;background:#fff;color:#333;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{display:flex;align-items:center;justify-content:center;text-align:center}
+.load{font-size:15px;color:#666}
+</style>
+</head>
+<body>
+<div class="load" id="tip">正在打开学习通…</div>
+<script>
+(function () {
+  function param(k) {
+    var m = new RegExp('[?&]' + k + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  var protocol = param('protocol') || 'CLIENT_OPEN_DISCUSS_TASK';
+  var data = {
+    courseId: param('courseId') || '',
+    classId: param('classId') || '',
+    activeId: param('activeId') || '0',
+    extraInfo: param('extraInfo') || ''
+  };
+  var payload = JSON.stringify({ funTag: 0, data: data });
+  var tip = document.getElementById('tip');
+  var sent = false;
+  function send() {
+    try {
+      if (window.androidjsbridge && window.androidjsbridge.postNotification) {
+        window.androidjsbridge.postNotification(protocol, payload);
+        sent = true;
+        tip.textContent = '已发起打开请求';
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  var tries = 0;
+  function loop() {
+    if (send()) return;
+    tries++;
+    if (tries < 20) {
+      setTimeout(loop, 150);
+    } else if (!sent) {
+      tip.textContent = '无法调用学习通原生页面';
+    }
+  }
+  setTimeout(loop, 50);
+})();
+</script>
+</body>
+</html>
