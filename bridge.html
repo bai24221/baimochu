@@ -19,13 +19,34 @@ body{display:flex;align-items:center;justify-content:center;text-align:center}
     return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
   }
   var protocol = param('protocol') || 'CLIENT_OPEN_DISCUSS_TASK';
-  var data = {
-    courseId: param('courseId') || '',
-    classId: param('classId') || '',
-    activeId: param('activeId') || '0',
-    extraInfo: param('extraInfo') || ''
-  };
-  var payload = JSON.stringify({ funTag: 0, data: data });
+  var courseId = param('courseId') || '';
+  var classId = param('classId') || '';
+  var payload;
+  if (protocol === 'CLIENT_OPEN_GROUP') {
+    payload = JSON.stringify({
+      GroupId: param('groupId') || '',
+      Groupbbsid: param('bbsId') || '',
+      GroupInfo: '',
+      funConfig: {
+        funTag: 1,
+        data: {
+          courseId: courseId,
+          role: parseInt(param('role') || '0', 10) || 0,
+          classId: classId
+        }
+      }
+    });
+  } else {
+    payload = JSON.stringify({
+      funTag: 0,
+      data: {
+        courseId: courseId,
+        classId: classId,
+        activeId: param('activeId') || '0',
+        extraInfo: param('extraInfo') || ''
+      }
+    });
+  }
   var tip = document.getElementById('tip');
   var sent = false;
   function send() {
