@@ -1,9 +1,9 @@
 {
-  "versionCode": 212,
-  "versionName": "3.0.5",
-  "size": "681 KB",
-  "sha256": "d723cd1d021de4a33221a586cd13accc159befdaf6b942d6991f58142598f635",
+  "versionCode": 213,
+  "versionName": "3.0.6",
+  "size": "685 KB",
+  "sha256": "e8bc5d9ac067708950f4fd9d5687f34ac152baa215d3bf1022f08f129e7c5394",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 讨论入口改为通过学习通深链打开当前课程讨论区\n2. 考试列表每场考试优先使用移动端考试列表返回的对应 data 链接，失败时回退到当前课程考试列表页"
+  "notes": "1. 讨论入口改走学习通移动端讨论页（groupweb topics.html），并自动获取课程 bbsid\n2. 随堂、签到、选人、评分、讨论、投票等任务按 activeId/appType 生成对应移动端页面链接，点击通过 JumpActivity 跳转学习通对应页面"
 }
