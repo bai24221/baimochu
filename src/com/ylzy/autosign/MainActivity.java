@@ -1008,9 +1008,21 @@ public class MainActivity extends Activity {
         authorCard.addView(divider());
 
         authorCard.addView(infoRow("QQ", "2422108305", v -> {
+            String[] urls = {
+                    "mqqapi://card/show_pslcard?src_type=internal&version=1&card_type=person&uin=2422108305&source=qrcode",
+                    "mqq://card/show_pslcard?src_type=internal&source=sharecard&version=1&uin=2422108305"
+            };
+            for (String u : urls) {
+                try {
+                    Intent q = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u));
+                    q.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(q);
+                    return;
+                } catch (Exception ignored) {}
+            }
             android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(android.content.ClipData.newPlainText("qq", "2422108305"));
-            toast("QQ 已复制");
+            toast("未安装 QQ，QQ 号已复制");
         }));
         authorCard.addView(divider());
 
