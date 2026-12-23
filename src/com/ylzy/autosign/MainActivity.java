@@ -2865,8 +2865,7 @@ public class MainActivity extends Activity {
         nm.setEllipsize(TextUtils.TruncateAt.END);
         mid.addView(nm);
 
-        String sub = c.teacher;
-        if (!c.className.isEmpty()) sub = sub.isEmpty() ? c.className : sub + " · " + c.className;
+        String sub = c.teacher;   // 课程卡片只显示教师，不再显示班级信息
         if (!sub.isEmpty()) {
             TextView st = new TextView(this);
             st.setText(sub);
