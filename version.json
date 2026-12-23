@@ -1,9 +1,9 @@
 {
-  "versionCode": 219,
-  "versionName": "3.0.12",
+  "versionCode": 220,
+  "versionName": "3.0.13",
   "size": "737 KB",
-  "sha256": "1199917019681527629a1d69399f0665f7e7215ee500a5576234107fc7d7d043",
+  "sha256": "db7aa60a20566bf69533db3d74420875f457a92b8f4b67c71fbf210ec3bd3aa2",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "修正 CLIENT_OPEN_GROUP 课程讨论参数：使用 role=1 走原生课程加载分支，并优先从 gas/clazz 取班级 bbsid"
+  "notes": "1. 讨论入口改回原网页版讨论区（仍通过学习通打开）\n2. 课程列表多班合上时优先显示当前账号所在主班级，修正 2603/2604 显示错误"
 }
