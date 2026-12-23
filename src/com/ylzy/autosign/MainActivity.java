@@ -3059,10 +3059,20 @@ public class MainActivity extends Activity {
         }
         // 优先用学习通分享回调深链打开具体作业/考试页
         if (url != null && !url.isEmpty()) {
+            String deep = "chaoxingshareback://jump?sharebacktype=1"
+                    + "&url=" + android.net.Uri.encode(url)
+                    + "&title=" + android.net.Uri.encode(title == null ? "" : title);
+            // ① 直接指定学习通的 JumpActivity（最可靠）
             try {
-                String deep = "chaoxingshareback://jump?sharebacktype=1&url="
-                        + java.net.URLEncoder.encode(url, "UTF-8")
-                        + "&title=" + java.net.URLEncoder.encode(title == null ? "" : title, "UTF-8");
+                Intent d = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(deep));
+                d.setClassName("com.chaoxing.mobile",
+                        "com.chaoxing.mobile.activity.JumpActivity");
+                d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(d);
+                return;
+            } catch (Throwable ignored) {}
+            // ② 退回按 package + scheme 启动
+            try {
                 Intent d = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(deep));
                 d.setPackage(pkg);
                 d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
