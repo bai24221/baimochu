@@ -1,9 +1,9 @@
 {
-  "versionCode": 221,
-  "versionName": "3.0.14",
+  "versionCode": 222,
+  "versionName": "3.0.15",
   "size": "737 KB",
-  "sha256": "70240acfcbe2986bf824f23c8dd56f8477590f2e4315a1b5b119d6d75757ae9b",
+  "sha256": "8089ce4e9cc7710d9251a0a88a12f4005bd4ab845fe4a0e6a406c12edefe5c66",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "课程列表隐藏班级信息，只显示教师"
+  "notes": "更新检查与下载增加备用源：GitHub raw 失败后自动尝试 GitHub Pages 和镜像源；下载校验失败也会切换下一源"
 }
