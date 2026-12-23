@@ -53,6 +53,9 @@ public class MainActivity extends Activity {
     private static final String[] UPDATE_URLS = {
         "https://raw.githubusercontent.com/bai24221/baimochu/main/version.json",  // 无 CDN 缓存，首选
         "https://bai24221.github.io/baimochu/version.json",                       // Pages 备用
+        "https://ghproxy.net/https://raw.githubusercontent.com/bai24221/baimochu/main/version.json",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/bai24221/baimochu/main/version.json",
+        "https://github.moeyy.xyz/https://raw.githubusercontent.com/bai24221/baimochu/main/version.json",
     };
     // ---- 主题色（运行时从配置加载）----
     private int BG_TOP, BG_BOT, CARD, BLOCK, TXT_MAIN, TXT_SUB, GREEN, BLUE, STROKE, ORANGE, RED;
