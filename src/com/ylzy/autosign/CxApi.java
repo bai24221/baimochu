@@ -161,6 +161,7 @@ class CxApi {
         String kind = "";
         String title = "";
         String end = "";
+        String url = "";
     }
 
     /** 取某门课的任务列表 */
@@ -171,6 +172,17 @@ class CxApi {
                     + "?courseId=" + co.courseId + "&jclassId=" + co.clazzId;
             String html = get(url);
             if (html == null || html.isEmpty()) return out;
+            String fid = "";
+            try {
+                java.util.regex.Matcher mf = java.util.regex.Pattern
+                        .compile("id=\"fid\"[^>]*value=\"([^\"]*)\"").matcher(html);
+                if (mf.find()) fid = mf.group(1);
+                if (fid.isEmpty()) {
+                    java.util.regex.Matcher mf2 = java.util.regex.Pattern
+                            .compile("value=\"([^\"]*)\"[^>]*id=\"fid\"").matcher(html);
+                    if (mf2.find()) fid = mf2.group(1);
+                }
+            } catch (Exception ignored) {}
 
             String[] blocks = html.split("<div class=\"Mct\"");
             for (int i = 1; i < blocks.length; i++) {
@@ -193,6 +205,52 @@ class CxApi {
                 java.util.regex.Matcher me = java.util.regex.Pattern
                         .compile("结束时间[：:]\\s*([0-9\\-: ]{6,20})").matcher(blk);
                 if (me.find()) t.end = me.group(1).trim();
+
+                // activeDetail(activeId, appType, 额外URL/null)
+                try {
+                    java.util.regex.Matcher mu = java.util.regex.Pattern
+                            .compile("activeDetail\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*([^)]+)\\)")
+                            .matcher(blk);
+                    if (mu.find()) {
+                        String extra = unescape(mu.group(1)).trim();
+                        if (extra.length() >= 2 && (extra.startsWith("'") && extra.endsWith("'")
+                                || extra.startsWith("\"") && extra.endsWith("\""))) {
+                            extra = extra.substring(1, extra.length() - 1);
+                        }
+                        if (extra.startsWith("http")) t.url = extra;
+                    }
+                } catch (Exception ignored) {}
+
+                if (t.url.isEmpty()) {
+                    String base = "https://mobilelearn.chaoxing.com";
+                    String q = "activeId=" + t.id + "&classId=" + co.clazzId
+                            + "&fid=" + fid + "&courseId=" + co.courseId;
+                    switch (t.type) {
+                        case "11":
+                            t.url = base + "/widget/pick/pc/startPick?" + q;
+                            break;
+                        case "2":
+                            t.url = base + "/widget/sign/pcStuSignController/preSign?" + q;
+                            break;
+                        case "4":
+                            t.url = base + "/widget/pcAnswer/teaAnswer?" + q;
+                            break;
+                        case "23":
+                            t.url = base + "/widget/score/pc/queryScore?" + q;
+                            break;
+                        case "14":
+                        case "42":
+                            t.url = base + "/page/quiz/stu/answerQuestion?courseId=" + co.courseId
+                                    + "&classId=" + co.clazzId + "&activeId=" + t.id
+                                    + "&fid=" + fid + "&viewType=1";
+                            break;
+                        case "43":
+                            t.url = base + "/page/qvote/stu/answerQvote?fanyaVersion=1&activeId="
+                                    + t.id + "&classId=" + co.clazzId
+                                    + "&fid=" + fid + "&courseId=" + co.courseId;
+                            break;
+                    }
+                }
 
                 if (!t.title.isEmpty()) out.add(t);
             }
@@ -351,12 +409,37 @@ class CxApi {
     /** 讨论区地址（同样要先从课程页取 enc/cpi/openc） */
     String discussionUrl(Course co) {
         try {
+            // 优先使用学习通移动端讨论页（groupweb topics.html）
+            String bbsid = "";
+            try {
+                String gas = get("https://mooc1.chaoxing.com/gas/course?id=" + co.courseId
+                        + "&fields=id,bbsid&view=json");
+                if (gas != null && !gas.isEmpty()) {
+                    JSONObject o = new JSONObject(gas);
+                    JSONObject d = o.optJSONObject("data");
+                    if (d == null) {
+                        JSONArray arr = o.optJSONArray("data");
+                        if (arr != null && arr.length() > 0) d = arr.optJSONObject(0);
+                    }
+                    if (d != null) bbsid = d.optString("bbsid", "");
+                    if (bbsid.isEmpty()) bbsid = o.optString("bbsid", "");
+                }
+            } catch (Exception ignored) {}
+
             String page = get("https://mooc1.chaoxing.com/visit/stucoursemiddle"
                     + "?courseid=" + co.courseId + "&clazzid=" + co.clazzId + "&vc=1");
             String enc = pick(page, "enc=([a-f0-9]{32})");
             String cpi = pick(page, "cpi=(\\d+)");
             String openc = pick(page, "openc=([a-f0-9]{32})");
             if (enc.isEmpty()) return courseUrl(co);
+            if (!bbsid.isEmpty()) {
+                return "https://groupweb.chaoxing.com/res/app/course/topics.html?bbsid="
+                        + URLEncoder.encode(bbsid, "UTF-8")
+                        + "&courseId=" + co.courseId
+                        + "&chapterId=&classId=" + co.clazzId
+                        + "&cpi=" + (cpi.isEmpty() ? "0" : cpi)
+                        + "&ut=s&knowledgeEnc=";
+            }
             return "https://mooc1.chaoxing.com/mooc-ans/bbscircle/grouptopic"
                     + "?courseId=" + co.courseId
                     + "&clazzid=" + co.clazzId
