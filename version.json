@@ -1,9 +1,9 @@
 {
-  "versionCode": 213,
-  "versionName": "3.0.6",
+  "versionCode": 214,
+  "versionName": "3.0.7",
   "size": "685 KB",
-  "sha256": "e8bc5d9ac067708950f4fd9d5687f34ac152baa215d3bf1022f08f129e7c5394",
+  "sha256": "56ba8733f6ee919dc405015b944b6932a9c89d842fefb69a9d857accecd233e7",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 讨论入口改走学习通移动端讨论页（groupweb topics.html），并自动获取课程 bbsid\n2. 随堂、签到、选人、评分、讨论、投票等任务按 activeId/appType 生成对应移动端页面链接，点击通过 JumpActivity 跳转学习通对应页面"
+  "notes": "1. 讨论页 bbsid 获取增加桌面讨论页回退，尽量打开移动端讨论页\n2. 任务列表改为优先使用学习通原生任务接口 ppt/taskAPI/getList 中每条任务的 extraInfo.url（App 内实际打开的链接），失败才回退内置链接\n3. 关于页 QQ 点击改为跳转 QQ 个人资料卡（mqqapi），未安装 QQ 时复制 QQ 号"
 }
