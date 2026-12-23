@@ -1,9 +1,9 @@
 {
-  "versionCode": 217,
-  "versionName": "3.0.10",
+  "versionCode": 218,
+  "versionName": "3.0.11",
   "size": "737 KB",
-  "sha256": "0743724c6f13777f8f963a3921e7a411719fe1e3e40ac8db8ccb3cab51db8934",
+  "sha256": "ab697fc892bdb33681d36e865511bb8147ca0273894fb4e37ee4e5f16e0716cf",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "讨论入口改为通过学习通 JS Bridge 协议 CLIENT_OPEN_DISCUSS_TASK 打开原生 ClassTopicDiscussionActivity，不再打开网页版讨论区"
+  "notes": "讨论入口改用学习通 CLIENT_OPEN_GROUP 的课程讨论分支打开原生 TopicListActivity 讨论列表页"
 }
