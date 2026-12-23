@@ -39,6 +39,7 @@ class CxApi {
         String cover = "";
         boolean hasWork = false;
         boolean hasExam = false;
+        java.util.List<String> classCandidates = new java.util.ArrayList<>();
     }
 
     // ---------------- 登录 ----------------
@@ -128,11 +129,37 @@ class CxApi {
                 Matcher mt = Pattern.compile("teacher[^>]*>\\s*([^<]{1,30})").matcher(blk);
                 if (mt.find()) co.teacher = unescape(mt.group(1)).trim();
                 Matcher mk = Pattern.compile("(\\d{4}班)").matcher(blk);
-                if (mk.find()) co.className = mk.group(1);
+                while (mk.find()) {
+                    String cls = mk.group(1);
+                    if (!co.classCandidates.contains(cls)) co.classCandidates.add(cls);
+                }
                 Matcher mg = Pattern.compile("(https?://[^\"'\\s]+\\.(?:jpg|png|jpeg))").matcher(blk);
                 if (mg.find()) co.cover = mg.group(1);
 
                 out.add(co);
+            }
+
+            // 多班合上时（如“计算机2603班、计算机2604班”），优先显示当前账号所在的主班级
+            java.util.Map<String, Integer> freq = new java.util.HashMap<>();
+            for (Course co : out) {
+                for (String cls : co.classCandidates) {
+                    freq.put(cls, (freq.containsKey(cls) ? freq.get(cls) : 0) + 1);
+                }
+            }
+            String dominant = "";
+            int best = 0;
+            for (java.util.Map.Entry<String, Integer> e : freq.entrySet()) {
+                if (e.getValue() > best) {
+                    best = e.getValue();
+                    dominant = e.getKey();
+                }
+            }
+            for (Course co : out) {
+                if (!dominant.isEmpty() && co.classCandidates.contains(dominant)) {
+                    co.className = dominant;
+                } else if (!co.classCandidates.isEmpty()) {
+                    co.className = co.classCandidates.get(0);
+                }
             }
         } catch (Exception ignored) {}
         return out;
