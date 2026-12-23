@@ -3107,14 +3107,7 @@ public class MainActivity extends Activity {
     private void openDiscussion(final CxApi.Course c) {
         toast("正在打开讨论区…");
         new Thread(() -> {
-            final String bbsid = cxApi.bbsidForCourse(c);
-            // 通过学习通 JS Bridge 的 CLIENT_OPEN_GROUP 课程讨论分支打开原生 TopicListActivity
-            String url = "https://bai24221.github.io/baimochu/bridge.html"
-                    + "?protocol=CLIENT_OPEN_GROUP"
-                    + "&courseId=" + android.net.Uri.encode(c.courseId)
-                    + "&classId=" + android.net.Uri.encode(c.clazzId)
-                    + "&bbsId=" + android.net.Uri.encode(bbsid)
-                    + "&role=1";
+            final String url = cxApi.discussionUrl(c);
             ui.post(() -> openInChaoxingApp(url, c.name + " · 讨论"));
         }).start();
     }
