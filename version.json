@@ -1,9 +1,9 @@
 {
-  "versionCode": 215,
-  "versionName": "3.0.8",
-  "size": "741 KB",
-  "sha256": "da0eac5ba50152264898ed1b94103d40373ac24db09d4d97797ab642d64f1d79",
+  "versionCode": 216,
+  "versionName": "3.0.9",
+  "size": "737 KB",
+  "sha256": "653d96277b74f08660996e9435841a1a05342dfe72023328a453a03c0b187e99",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "替换为高清透明背景 logo（去掉白色区域，保留白色文字），修复原 logo 白边不对称"
+  "notes": "logo 调整：仅外部背景透明，中间区域与白色圆环保持白色"
 }
