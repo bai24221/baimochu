@@ -276,6 +276,32 @@ class CxApi {
             String html = get(url);
             if (html == null || html.isEmpty()) return out;
 
+            // 从移动端考试列表拿每场考试自己的跳转链接（data 属性）
+            java.util.Map<String, String> examLinks = new java.util.HashMap<>();
+            try {
+                String mobile = get("https://mooc1.chaoxing.com/mooc-ans/exam/phone/task-list"
+                        + "?courseId=" + co.courseId
+                        + "&classId=" + co.clazzId
+                        + "&cpi=" + (cpi.isEmpty() ? "0" : cpi));
+                if (mobile != null && !mobile.isEmpty()) {
+                    String[] items = mobile.split("<li onclick=\"goTask");
+                    for (int i = 1; i < items.length; i++) {
+                        String seg = items[i];
+                        java.util.regex.Matcher mu = java.util.regex.Pattern
+                                .compile("data=\"([^\"]+)\"").matcher(seg);
+                        if (!mu.find()) continue;
+                        String dataUrl = unescape(mu.group(1));
+                        String title = "";
+                        java.util.regex.Matcher mt = java.util.regex.Pattern
+                                .compile("<p>([^<]{1,80})</p>").matcher(seg);
+                        if (mt.find()) title = unescape(mt.group(1)).trim();
+                        if (!title.isEmpty() && dataUrl.startsWith("http")) {
+                            examLinks.put(title, dataUrl);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+
             String[] segs = html.split("考试时间");
             for (int i = 1; i < segs.length; i++) {
                 String seg = segs[i];
@@ -305,6 +331,16 @@ class CxApi {
                 }
                 w.title = unescape(lastTitle).trim();
                 if (w.title.isEmpty() || w.deadline.isEmpty()) continue;   // 空段跳过
+                if (examLinks.containsKey(w.title)) {
+                    w.url = examLinks.get(w.title);
+                } else {
+                    for (java.util.Map.Entry<String, String> e : examLinks.entrySet()) {
+                        if (w.title.contains(e.getKey()) || e.getKey().contains(w.title)) {
+                            w.url = e.getValue();
+                            break;
+                        }
+                    }
+                }
 
                 out.add(w);
             }
