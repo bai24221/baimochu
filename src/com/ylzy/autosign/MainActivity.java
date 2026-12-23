@@ -3096,7 +3096,7 @@ public class MainActivity extends Activity {
         toast("正在打开讨论区…");
         new Thread(() -> {
             final String url = cxApi.discussionUrl(c);
-            ui.post(() -> openInWeb(url, c.name + " · 讨论"));
+            ui.post(() -> openInChaoxingApp(url, c.name + " · 讨论"));
         }).start();
     }
 
@@ -3491,7 +3491,8 @@ public class MainActivity extends Activity {
                     info.setPadding(0, dp(5), 0, 0);
                     card.addView(info);
 
-                    final String examUrl = cxApi.examPageUrl(c);
+                    final String examUrl = (w.url != null && !w.url.isEmpty())
+                            ? w.url : cxApi.examPageUrl(c);
                     final String examTitle = w.title;
                     card.setOnClickListener(v -> openInChaoxingApp(examUrl, examTitle));
                     box.addView(card);
