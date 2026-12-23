@@ -468,13 +468,13 @@ class CxApi {
     /** 讨论区地址（同样要先从课程页取 enc/cpi/openc） */
     String bbsidForCourse(Course co) {
         try {
-            String js = get("https://mooc1.chaoxing.com/gas/course?id=" + co.courseId
+            String js = get("https://mooc1.chaoxing.com/gas/clazz?id=" + co.clazzId
                     + "&fields=id,bbsid&view=json");
             String b = extractBbsid(js);
             if (!b.isEmpty()) return b;
         } catch (Exception ignored) {}
         try {
-            String js = get("https://mooc1.chaoxing.com/gas/clazz?id=" + co.clazzId
+            String js = get("https://mooc1.chaoxing.com/gas/course?id=" + co.courseId
                     + "&fields=id,bbsid&view=json");
             String b = extractBbsid(js);
             if (!b.isEmpty()) return b;
