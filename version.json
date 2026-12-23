@@ -1,9 +1,9 @@
 {
-  "versionCode": 211,
-  "versionName": "3.0.4",
+  "versionCode": 212,
+  "versionName": "3.0.5",
   "size": "681 KB",
-  "sha256": "be5c67931451eea1cb99497de42d7e98d26c5af26ebc94fbef36d9ebeea551f0",
+  "sha256": "d723cd1d021de4a33221a586cd13accc159befdaf6b942d6991f58142598f635",
   "date": "2026-12-23",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 学习通作业跳转改为显式启动 JumpActivity，并使用 Uri.encode 编码 url/title；失败时依次回退 scheme 包名启动、学习通首页"
+  "notes": "1. 讨论入口改为通过学习通深链打开当前课程讨论区\n2. 考试列表每场考试优先使用移动端考试列表返回的对应 data 链接，失败时回退到当前课程考试列表页"
 }
