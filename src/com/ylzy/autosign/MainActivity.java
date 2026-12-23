@@ -3114,7 +3114,7 @@ public class MainActivity extends Activity {
                     + "&courseId=" + android.net.Uri.encode(c.courseId)
                     + "&classId=" + android.net.Uri.encode(c.clazzId)
                     + "&bbsId=" + android.net.Uri.encode(bbsid)
-                    + "&role=0";
+                    + "&role=1";
             ui.post(() -> openInChaoxingApp(url, c.name + " · 讨论"));
         }).start();
     }
