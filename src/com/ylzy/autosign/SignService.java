@@ -1,5 +1,6 @@
 package com.ylzy.autosign;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,10 +8,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.app.PendingIntent;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Build;
 import android.os.Looper;
+import android.os.PowerManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,6 +38,15 @@ public class SignService extends Service {
     private int loginFail = 0;          // 连续登录失败次数
     private long backoffUntil = 0;      // 退避截止时间
     private static final long[] BACKOFF = {0, 60_000, 300_000, 900_000, 1_800_000}; // 0/1/5/15/30 分钟
+    private static final long TICK_MS = 60_000L;
+    private long schedCacheAt = 0;
+    private JSONObject schedWeek;
+    private JSONObject schedTd;
+    private int schedWeekNo = 0;
+    private String schedSid = "";
+    private int schedDay = -1;
+    private final java.util.Map<String, JSONObject> preCache = new java.util.HashMap<>();
+    private final java.util.Map<String, Long> preCacheAt = new java.util.HashMap<>();
 
     private static final String[] DAY_KEYS = {
         "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"
@@ -46,25 +59,64 @@ public class SignService extends Service {
         SecurePrefs.init(this);
         Api.initAuth(this);
         sp = getSharedPreferences("cfg", MODE_PRIVATE);
+        loginFail = sp.getInt("login_fail", 0);
+        backoffUntil = sp.getLong("backoff_until", 0);
         handler = new Handler(Looper.getMainLooper());
         createChannels();
         sp.edit().putBoolean("running", true).apply();
-        startForeground(NID_ONGOING, ongoingNotification("守护中，等待签到"));
+        try { startForeground(NID_ONGOING, ongoingNotification("守护中，等待签到")); } catch (Exception ignored) {}
+        scheduleNextAlarm();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("guard_enabled", true)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (handler == null) handler = new Handler(Looper.getMainLooper());
         handler.removeCallbacks(tick);
         handler.post(tick);
+        scheduleNextAlarm();
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
         if (handler != null) handler.removeCallbacksAndMessages(null);
+        cancelAlarm();
         sp.edit().putBoolean("running", false).apply();
         super.onDestroy();
+    }
+
+    private PendingIntent alarmIntent() {
+        Intent i = new Intent(this, SignService.class);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this, 0, i, flags);
+    }
+
+    private void scheduleNextAlarm() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            PendingIntent pi = alarmIntent();
+            long trigger = System.currentTimeMillis() + TICK_MS;
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi);
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, trigger, pi);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void cancelAlarm() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am != null) am.cancel(alarmIntent());
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -72,15 +124,30 @@ public class SignService extends Service {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            scheduleNextAlarm();
             new Thread(() -> {
-                try { work(); } catch (Exception e) { log("异常: " + e.getMessage()); }
+                PowerManager.WakeLock wl = null;
+                try {
+                    PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                    if (pm != null) {
+                        wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ylzy:sign");
+                        wl.acquire(90_000L);
+                    }
+                    work();
+                } catch (Exception e) {
+                    log("异常: " + e.getMessage());
+                    updateOngoing("网络或服务异常，稍后重试");
+                } finally {
+                    try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) {}
+                }
             }).start();
-            handler.postDelayed(tick, 60_000);
+            handler.postDelayed(tick, TICK_MS);
         }
     };
 
     // ---------- 主循环 ----------
     private void work() throws Exception {
+        if (!sp.getBoolean("guard_enabled", true)) { stopSelf(); return; }
         String user = SecurePrefs.getString(this, "user", "");
         String pass = SecurePrefs.getString(this, "pass", "");
         if (user.isEmpty() || pass.isEmpty()) { updateOngoing("未配置账号"); return; }
@@ -101,38 +168,69 @@ public class SignService extends Service {
                 if (!gotToken) {
                     String msg = r.optString("msg", "未知错误");
                     loginFail++;
-                    boolean locked = msg.contains("锁定") || msg.contains("冻结")
-                                  || msg.contains("次数过多") || msg.contains("禁用");
-                    int idx = Math.min(loginFail, BACKOFF.length - 1);
-                    long wait = locked ? 1_800_000L : BACKOFF[idx];   // 锁定直接停 30 分钟
-                    backoffUntil = System.currentTimeMillis() + wait;
+                    boolean gateLocked = "locked".equals(r.optString("gate", ""));
+                    boolean locked = gateLocked || Api.isLockedMessage(msg);
+                    long apiLock = Api.lockRemainMs();
+                    long wait;
+                    if (apiLock > 0) wait = apiLock;
+                    else if (locked) wait = 30 * 60_000L;
+                    else wait = BACKOFF[Math.min(loginFail, BACKOFF.length - 1)];
+                    long until = System.currentTimeMillis() + wait;
+                    boolean notifyNow = until > backoffUntil + 30_000L;
+                    backoffUntil = Math.max(backoffUntil, until);
                     String tip = locked
-                        ? "账号被锁定，已停止重试 30 分钟。请先到学校平台网页端登录解锁，或联系教务处。"
-                        : "登录失败：" + msg + "，暂停重试 " + (wait / 60000) + " 分钟";
+                        ? "登录受限，已暂停重试（约 " + ((wait + 59_999) / 60_000) + " 分钟）"
+                        : "登录失败：" + msg + "，暂停重试 " + (wait / 60_000) + " 分钟";
                     updateOngoing(tip);
-                    notifyAlert(locked ? "账号被锁定，已暂停" : "登录失败，已暂停重试", tip, !locked);
-                    log("登录失败 " + msg + " 第" + loginFail + "次，暂停 " + (wait / 60000) + " 分钟");
+                    if (notifyNow) notifyAlert(locked ? "登录受限，已暂停重试" : "登录失败，已暂停重试", tip, !locked);
+                    log("登录失败 " + msg + " 第" + loginFail + "次，暂停 " + (wait / 60_000) + " 分钟");
+                    sp.edit().putInt("login_fail", loginFail).putLong("backoff_until", backoffUntil).apply();
                     busy = false;
                     return;
                 }
                 loginFail = 0;              // 成功则清零
                 backoffUntil = 0;
-                sp.edit().putBoolean("relogin", false).apply();
+                sp.edit().putBoolean("relogin", false).putInt("login_fail", 0).putLong("backoff_until", 0).apply();
             }
 
-            JSONObject wk = api.currentWeek();
-            JSONObject wd = wk.optJSONObject("data");
-            if (wd == null) { busy = false; return; }
-            String sid = wd.optString("semesterId");
-            int week = wd.optInt("week");
-
-            JSONObject ttj = api.timetable(sid, week);
-            JSONObject td = ttj.optJSONObject("data");
-            if (td == null) { busy = false; return; }
+            long now = System.currentTimeMillis();
+            int today = new Date().getDay();
+            JSONObject wd, td;
+            String sid;
+            int week;
+            if (schedTd != null && schedWeek != null && schedDay == today
+                    && now - schedCacheAt < 300_000L) {
+                wd = schedWeek.optJSONObject("data");
+                td = schedTd;
+                sid = schedSid;
+                week = schedWeekNo;
+            } else {
+                JSONObject wk = api.currentWeek();
+                wd = wk.optJSONObject("data");
+                if (wd == null) {
+                    if (!api.hasToken()) {
+                        sp.edit().putBoolean("relogin", true).apply();
+                        updateOngoing("登录已失效，等待重新登录");
+                    } else {
+                        updateOngoing("课表接口异常，稍后重试");
+                    }
+                    busy = false;
+                    return;
+                }
+                sid = wd.optString("semesterId");
+                week = wd.optInt("week");
+                JSONObject ttj = api.timetable(sid, week);
+                td = ttj.optJSONObject("data");
+                if (td == null) { busy = false; return; }
+                schedWeek = wk;
+                schedTd = td;
+                schedSid = sid;
+                schedWeekNo = week;
+                schedDay = today;
+                schedCacheAt = now;
+            }
             JSONArray periods = td.optJSONArray("periods");
             if (periods == null) { busy = false; return; }
-
-            int today = new Date().getDay();
             String dayKey = DAY_KEYS[today];
 
             // 1) 课程简报
@@ -151,8 +249,22 @@ public class SignService extends Service {
                 String doneKey = "done_" + activityId;
                 if (sp.getBoolean(doneKey, false)) continue;
 
-                JSONObject pre = api.preInfo(activityId);
-                JSONObject d = pre.optJSONObject("data");
+                long nowPre = System.currentTimeMillis();
+                JSONObject pre = preCache.get(activityId);
+                long preAt = preCacheAt.containsKey(activityId) ? preCacheAt.get(activityId) : 0L;
+                boolean fetchPre = pre == null || nowPre - preAt > 180_000L;
+                if (!fetchPre) {
+                    JSONObject pd = pre.optJSONObject("data");
+                    long pb = pd != null ? parse(pd.optString("beginTime")) : 0;
+                    long pe = pd != null ? parse(pd.optString("endTime")) : 0;
+                    if (pb > 0 && nowPre >= pb - 300_000L && nowPre <= pe + 300_000L) fetchPre = true;
+                }
+                if (fetchPre) {
+                    pre = api.preInfo(activityId);
+                    preCache.put(activityId, pre);
+                    preCacheAt.put(activityId, nowPre);
+                }
+                JSONObject d = pre != null ? pre.optJSONObject("data") : null;
                 if (d == null) continue;
                 String st = d.optString("status", "");
                 if ("NORMAL".equals(st) || "LATE".equals(st) || "ED".equals(st)
@@ -165,16 +277,16 @@ public class SignService extends Service {
                 long begin = parse(d.optString("beginTime"));
                 long end = parse(d.optString("endTime"));
                 if (begin == 0) continue;
-                long now = System.currentTimeMillis();
+                long nowCheck = System.currentTimeMillis();
                 long fireAt = begin + 60_000L;
                 String course = d.optJSONObject("course") != null ? d.optJSONObject("course").optString("label") : "";
 
-                if (now < fireAt) {
-                    long left = (fireAt - now) / 1000;
+                if (nowCheck < fireAt) {
+                    long left = (fireAt - nowCheck) / 1000;
                     pending.add(course + " " + (left / 60) + "分后签");
                     continue;
                 }
-                if (now > end) continue;
+                if (nowCheck > end) continue;
 
                 JSONArray coords = d.optJSONArray("coordinates");
                 double lat = 0, lng = 0;
@@ -223,7 +335,9 @@ public class SignService extends Service {
         String[] names = {"上午", "下午", "晚上"};
 
         for (int i = 0; i < slots.length; i++) {
-            if (hm != slots[i][0]) continue;
+            int next = i + 1 < slots.length ? slots[i + 1][0] : 1440;
+            // 不要求恰好落在那一分钟，当天时段内补发一次即可（Doze 延迟也不会漏）
+            if (hm < slots[i][0] || hm >= next) continue;
             String mark = "brief_" + names[i];
             if (today.equals(sp.getString(mark, ""))) continue;
             sp.edit().putString(mark, today).apply();
@@ -270,21 +384,31 @@ public class SignService extends Service {
 
     // ---------- 通知 ----------
     private void createChannels() {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        NotificationChannel a = new NotificationChannel(CH_ONGOING, "守护状态", NotificationManager.IMPORTANCE_LOW);
-        a.setShowBadge(false);
-        nm.createNotificationChannel(a);
-        NotificationChannel b = new NotificationChannel(CH_ALERT, "签到与课程提醒", NotificationManager.IMPORTANCE_HIGH);
-        b.enableVibration(true);
-        nm.createNotificationChannel(b);
+        if (Build.VERSION.SDK_INT < 26) return;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel a = new NotificationChannel(CH_ONGOING, "守护状态", NotificationManager.IMPORTANCE_LOW);
+            a.setShowBadge(false);
+            nm.createNotificationChannel(a);
+            NotificationChannel b = new NotificationChannel(CH_ALERT, "签到与课程提醒", NotificationManager.IMPORTANCE_HIGH);
+            b.enableVibration(true);
+            nm.createNotificationChannel(b);
+        } catch (Throwable ignored) {}
+    }
+
+    private Notification.Builder newBuilder(String channel) {
+        return Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, channel)
+                : new Notification.Builder(this);
     }
 
     private Notification ongoingNotification(String text) {
         Intent i = new Intent(this, MainActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, i,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, CH_ONGOING)
-            .setContentTitle("自动签到守护")
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pi = PendingIntent.getActivity(this, 0, i, flags);
+        Notification.Builder b = newBuilder(CH_ONGOING);
+        return b.setContentTitle("自动签到守护")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(pi)
@@ -302,14 +426,15 @@ public class SignService extends Service {
     void notifyAlert(String title, String text, boolean sound) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            Notification n = new Notification.Builder(this, CH_ALERT)
-                .setContentTitle(title)
+            Notification.Builder b = newBuilder(CH_ALERT);
+            Notification n = b.setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setAutoCancel(true)
                 .build();
-            nm.notify(NID_ALERT, n);
+            int nid = NID_ALERT + Math.abs((title == null ? "" : title).hashCode() % 1000);
+            nm.notify(nid, n);
         } catch (Exception ignored) {}
     }
 
