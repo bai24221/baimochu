@@ -10,15 +10,19 @@ rm -rf build && mkdir -p build/gen build/classes build/dex
 
 # 平台凭据从本地 .local_secrets 或环境变量注入，不写入源码
 if [ -f .local_secrets ]; then . ./.local_secrets; fi
-: "${AUTH_BASIC_U:?缺少 AUTH_BASIC_U：请设置环境变量或 .local_secrets}"
 : "${AUTH_PUBKEY:?缺少 AUTH_PUBKEY：请设置环境变量或 .local_secrets}"
-: "${ELEC_SIGN_KEY:?缺少 ELEC_SIGN_KEY：请设置环境变量或 .local_secrets}"
+: "${ELEC_SIGN_KEY:=phAPI}"
+if [ -z "${API_BASE:-}" ] && [ -z "${AUTH_BASIC_U:-}" ]; then
+  echo "缺少 API_BASE 或 AUTH_BASIC_U：公开版请设置后端 API_BASE，本地直连请设置 AUTH_BASIC_U" >&2
+  exit 1
+fi
 mkdir -p build/gen/com/ylzy/autosign
 cat > build/gen/com/ylzy/autosign/Secrets.java <<JAVA
 package com.ylzy.autosign;
 
 final class Secrets {
-    static final String BASIC_U = "$AUTH_BASIC_U";
+    static final String API_BASE = "${API_BASE:-}";
+    static final String BASIC_U = "${AUTH_BASIC_U:-}";
     static final String PUBKEY = "$AUTH_PUBKEY";
     static final String ELEC_KEY = "$ELEC_SIGN_KEY";
 }
