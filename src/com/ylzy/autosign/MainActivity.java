@@ -86,6 +86,20 @@ public class MainActivity extends Activity {
     };
 
     private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private boolean uiAlive() {
+        return !isFinishing() && !isDestroyed();
+    }
+
+    private void postUi(Runnable r) {
+        if (!uiAlive()) return;
+        ui.post(() -> { if (uiAlive()) r.run(); });
+    }
+
+    private void postUiDelayed(Runnable r, long ms) {
+        if (!uiAlive()) return;
+        ui.postDelayed(() -> { if (uiAlive()) r.run(); }, ms);
+    }
     private Api api = new Api();
     private FrameLayout root;
     private FrameLayout contentArea;      // 页面内容区（导航栏之上）
@@ -230,7 +244,7 @@ public class MainActivity extends Activity {
         }
         showSplash();
         checkUpdate();
-        ui.postDelayed(nowLineTicker, 1000);
+        postUiDelayed(nowLineTicker, 1000);
     }
 
     /** 每分钟按系统时间刷新首页「现在」时间线位置与时刻 */
@@ -252,7 +266,7 @@ public class MainActivity extends Activity {
             } catch (Throwable ignored) {}
             long now = System.currentTimeMillis();
             long delay = 60000 - (now % 60000) + 500;
-            ui.postDelayed(this, delay);
+            postUiDelayed(this, delay);
         }
     };
 
@@ -270,26 +284,27 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
             final String ln = localName;
 
+            boolean sawLatest = false;
             for (String u : UPDATE_URLS) {
                 try {
                     org.json.JSONObject j = Api.getAbs(u);
                     int remote = j.optInt("versionCode", 0);
-                    if (remote <= 0) continue;
+                    String url = j.optString("url", "");
+                    if (remote <= 0 || url.isEmpty()) continue;
                     if (remote > local) {
-                        String url = j.optString("url", "");
                         j.put("url", url);
                         j.put("currentVersion", ln);
                         final org.json.JSONObject payload = j;
-                        ui.post(() -> new UpdateDialog(MainActivity.this, payload).show());
-                    } else {
-                        ui.post(() -> toast("已是最新版本 " + ln));
+                        postUi(() -> new UpdateDialog(MainActivity.this, payload).show());
+                        return;
                     }
-                    return;
+                    sawLatest = true;
                 } catch (Exception ignored) {
                     // 换下一个地址
                 }
             }
-            ui.post(() -> toast("检查失败，网络不通"));
+            if (sawLatest) postUi(() -> toast("已是最新版本 " + ln));
+            else postUi(() -> toast("检查失败，网络不通"));
         }).start();
     }
 
@@ -308,11 +323,12 @@ public class MainActivity extends Activity {
                     org.json.JSONObject j = Api.getAbs(u);
                     int remote = j.optInt("versionCode", 0);
                     String url = j.optString("url", "");
-                    if (remote <= 0 || remote <= local || url.isEmpty()) return;
+                    if (remote <= 0 || url.isEmpty()) continue;
+                    if (remote <= local) continue;
                     j.put("url", url);
                     j.put("currentVersion", localName);
                     final org.json.JSONObject payload = j;
-                    ui.post(() -> new UpdateDialog(MainActivity.this, payload).show());
+                    postUi(() -> new UpdateDialog(MainActivity.this, payload).show());
                     return;
                 } catch (Exception e) {
                     // 换下一个地址
@@ -461,6 +477,24 @@ public class MainActivity extends Activity {
 
     private boolean sessionTried = false;
 
+    /** 已存密码自动重登：严格走 gateLogin，退避期内不会向学习通发请求 */
+    private String ensureApiSession() {
+        if (api == null) api = new Api();
+        if (api.hasToken()) return null;
+        if (guestMode || user == null || user.isEmpty() || pass == null || pass.isEmpty()) {
+            return "请先登录";
+        }
+        try {
+            org.json.JSONObject r = api.gateLogin(user, pass);
+            if (api.hasToken()) return null;
+            String msg = r.optString("msg", "登录失败");
+            return msg.isEmpty() ? "登录失败" : msg;
+        } catch (Throwable e) {
+            String m = e.getMessage();
+            return "登录失败：" + (m == null || m.isEmpty() ? e.getClass().getSimpleName() : m);
+        }
+    }
+
     /** 打开 App 时登录一次；之后所有页面直接用会话，不再登录 */
     private void openWithSession() {
         if (sessionTried || api.hasToken()) {
@@ -493,7 +527,7 @@ public class MainActivity extends Activity {
                 msg = "网络不通";
             }
             final String m = msg;
-            ui.post(() -> {
+            postUi(() -> {
                 if (m != null && !m.isEmpty()) {
                     getSharedPreferences("cfg", MODE_PRIVATE).edit()
                             .putBoolean("guard_enabled", false).apply();
@@ -640,7 +674,7 @@ public class MainActivity extends Activity {
                 }
                 final String nameF = rn;
                 final String errF = err;
-                ui.post(() -> {
+                postUi(() -> {
                     if (!errF.isEmpty()) {
                         toast("登录失败：" + errF);
                         return;
@@ -717,7 +751,7 @@ public class MainActivity extends Activity {
                     String rn = api.realName();
                     if (rn != null && !rn.isEmpty()) {
                         SecurePrefs.putString(this, "realName", rn);
-                        ui.post(() -> rebuildDrawer());
+                        postUi(() -> rebuildDrawer());
                     }
                 } catch (Exception ignored) {
                 } finally {
@@ -1722,7 +1756,7 @@ public class MainActivity extends Activity {
             final String fn = okName;
             final org.json.JSONArray fd = data;
             final int fs = state;
-            ui.post(() -> renderExpress(box, no, fc, fn, fd, fs));
+            postUi(() -> renderExpress(box, no, fc, fn, fd, fs));
         }).start();
     }
 
@@ -2177,7 +2211,7 @@ public class MainActivity extends Activity {
                 java.io.InputStream in = getContentResolver().openInputStream(uri);
                 android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(in);
                 if (in != null) in.close();
-                if (bm == null) { ui.post(() -> toast("图片读取失败")); return; }
+                if (bm == null) { postUi(() -> toast("图片读取失败")); return; }
 
                 int side = Math.min(bm.getWidth(), bm.getHeight());
                 int x = (bm.getWidth() - side) / 2;
@@ -2189,12 +2223,12 @@ public class MainActivity extends Activity {
                 scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, fos);
                 fos.close();
 
-                ui.post(() -> {
+                postUi(() -> {
                     toast("头像已更新");
                     rebuildDrawer();
                 });
             } catch (Exception e) {
-                ui.post(() -> toast("保存失败：" + e.getMessage()));
+                postUi(() -> toast("保存失败：" + e.getMessage()));
             }
         }).start();
     }
@@ -2325,7 +2359,7 @@ public class MainActivity extends Activity {
             login.setText("登录中…");
             new Thread(() -> {
                 final boolean ok = cxApi.login(ph, pw);
-                ui.post(() -> {
+                postUi(() -> {
                     if (ok) {
                         SecurePrefs.putString(this, "cx_cookie", cxApi.cookie);
                         SecurePrefs.putString(this, "cx_phone", ph);
@@ -2334,7 +2368,8 @@ public class MainActivity extends Activity {
                     } else {
                         login.setEnabled(true);
                         login.setText("登录");
-                        toast("登录失败，检查账号密码");
+                        String msg = cxApi.loginError;
+                        toast(msg == null || msg.isEmpty() ? "登录失败，检查账号密码" : "登录失败：" + msg);
                     }
                 });
             }).start();
@@ -2453,7 +2488,7 @@ public class MainActivity extends Activity {
             final java.util.List<CxApi.Course> list = (cxCoursesCache != null && !cxCoursesCache.isEmpty())
                     ? cxCoursesCache : cxApi.courses();
             cxCoursesCache = list;
-            ui.post(() -> {
+            postUi(() -> {
                 listBox.removeAllViews();
                 if (list.isEmpty()) {
                     status2(listBox, "没读到课程。登录可能已失效，退出后重新登录。");
@@ -2486,7 +2521,7 @@ public class MainActivity extends Activity {
                 final String button = o.optString("button", "我知道了");
                 if (content.isEmpty()) return;
 
-                ui.post(() -> showNoticeDialog(id, title, content, button));
+                postUi(() -> showNoticeDialog(id, title, content, button));
             } catch (Throwable ignored) {}
         }).start();
     }
@@ -2689,13 +2724,11 @@ public class MainActivity extends Activity {
             try {
                 resp = cxApi.getWithCookie(url);
             } catch (Throwable e) {
-                ui.post(() -> toast("签到失败：" + e.getMessage()));
+                postUi(() -> toast("签到失败：" + e.getMessage()));
                 return;
             }
-            ui.post(() -> {
+            postUi(() -> {
                 String r = resp == null ? "" : resp;
-                boolean ok = r.contains("签到成功") || r.contains("success")
-                        || r.contains("已签到") || r.length() < 3000;
                 if (r.contains("签到成功") || r.contains("已签到")) {
                     toast("✅ 签到成功");
                 } else if (r.contains("失败") || r.contains("过期") || r.contains("不存在")) {
@@ -2709,8 +2742,22 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void releaseWebViewRef() {
+        WebView old = webViewRef;
+        webViewRef = null;
+        if (old != null) {
+            try {
+                old.stopLoading();
+                old.loadUrl("about:blank");
+                old.removeAllViews();
+                old.destroy();
+            } catch (Throwable ignored) {}
+        }
+    }
+
     /** 用 WebView 打开一个地址（带学习通 Cookie） */
     private void openInWeb(String url, String title) {
+        releaseWebViewRef();
         contentArea.removeAllViews();
         LinearLayout col = column();
 
@@ -2807,7 +2854,7 @@ public class MainActivity extends Activity {
                 if (msg != null && msg.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
                     String m = msg.message();
                     if (m != null && m.length() > 0) {
-                        ui.post(() -> toast("JS: " + (m.length() > 60 ? m.substring(0, 60) : m)));
+                        android.util.Log.w("YLZY-WEB", "JS error: " + m);
                     }
                 }
                 return super.onConsoleMessage(msg);
@@ -2821,6 +2868,7 @@ public class MainActivity extends Activity {
                 String target = r != null ? r.getExtra() : null;
                 if (target != null && target.startsWith("http")) {
                     view.loadUrl(target);
+                    return true;
                 }
                 return false;
             }
@@ -2831,7 +2879,7 @@ public class MainActivity extends Activity {
         contentArea.addView(col, fullParams());
 
         // 10 秒还没加载完就提示
-        ui.postDelayed(() -> {
+        postUiDelayed(() -> {
             if (loadTip.getVisibility() == View.VISIBLE) {
                 loadTip.setText("加载较慢，可以点「网页」用浏览器打开");
             }
@@ -2997,7 +3045,7 @@ public class MainActivity extends Activity {
 
         new Thread(() -> {
             final java.util.List<CxApi.Task> list = cxApi.tasks(c);
-            ui.post(() -> {
+            postUi(() -> {
                 box.removeAllViews();
                 if (list.isEmpty()) {
                     status2(box, "暂无进行中的任务");
@@ -3039,26 +3087,6 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {}
 
-        toast("打不开学习通");
-    }
-
-    /** 点作业 → 打开学习通 App */
-    private void openInChaoxing(String url, String title) {
-        final String pkg = "com.chaoxing.mobile";
-        try {
-            getPackageManager().getPackageInfo(pkg, 0);
-        } catch (Exception e) {
-            toast("未安装学习通 App");
-            return;
-        }
-        try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i != null) {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i);
-                return;
-            }
-        } catch (Exception ignored) {}
         toast("打不开学习通");
     }
 
@@ -3110,7 +3138,7 @@ public class MainActivity extends Activity {
         toast("正在打开讨论区…");
         new Thread(() -> {
             final String url = cxApi.discussionUrl(c);
-            ui.post(() -> openInChaoxingApp(url, c.name + " · 讨论"));
+            postUi(() -> openInChaoxingApp(url, c.name + " · 讨论"));
         }).start();
     }
 
@@ -3225,6 +3253,7 @@ public class MainActivity extends Activity {
     }
 
     private void openCxCourse(final CxApi.Course c) {
+        releaseWebViewRef();
         contentArea.removeAllViews();
         LinearLayout col = column();
 
@@ -3362,7 +3391,7 @@ public class MainActivity extends Activity {
 
         new Thread(() -> {
             final java.util.List<CxApi.WorkItem> list = cxApi.workItems(c);
-            ui.post(() -> {
+            postUi(() -> {
                 box.removeAllViews();
                 if (list.isEmpty()) {
                     status2(box, "这门课暂时没有作业");
@@ -3477,7 +3506,7 @@ public class MainActivity extends Activity {
 
         new Thread(() -> {
             final java.util.List<CxApi.Work> list = cxApi.exams(c);
-            ui.post(() -> {
+            postUi(() -> {
                 box.removeAllViews();
                 if (list.isEmpty()) {
                     status2(box, "这门课暂时没有考试");
@@ -3944,7 +3973,7 @@ public class MainActivity extends Activity {
                 final int w = wk.optInt("week", 0);
                 if (w <= 0) return;
                 curWeekNo = w;
-                ui.post(() -> {
+                postUi(() -> {
                     if (weekBtn != null) {
                         weekBtn.setText(" 第" + w + "周");
                     }
@@ -3969,13 +3998,15 @@ public class MainActivity extends Activity {
             String tomorrowInfo = null;
             try {
                 if (api == null) api = new Api();
-                if (!api.hasToken()) {                     // 不再自动登录
-                    ui.post(() -> renderTodayCourses(box, list, null, "登录已失效，请重新打开应用"));
+                String authErr = ensureApiSession();
+                if (authErr != null) {
+                    final String ae = authErr;
+                    postUi(() -> renderTodayCourses(box, list, null, ae));
                     return;
                 }
 
                 JSONObject wk = api.currentWeek().optJSONObject("data");
-                if (wk == null) { err = "读取周次失败"; }
+                if (wk == null) { err = api.hasToken() ? "读取周次失败" : "登录已失效，请重新登录"; }
                 else {
                     String sid = wk.optString("semesterId");
                     int week = wk.optInt("week", 1);
@@ -4014,7 +4045,7 @@ public class MainActivity extends Activity {
             todayCoursesCache = data;
             tomorrowCache = tomorrowF;
             cachedDayIdx = dayIdx;
-            ui.post(() -> renderTodayCourses(box, data, tomorrowF, errF));
+            postUi(() -> renderTodayCourses(box, data, tomorrowF, errF));
         }).start();
     }
 
@@ -4169,7 +4200,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             final java.util.List<Object[]> items = fetchHomeWorks();
             homeWorksCache = items;
-            ui.post(() -> renderHomeWorks(items, box));
+            postUi(() -> renderHomeWorks(items, box));
         }).start();
     }
 
@@ -4180,7 +4211,7 @@ public class MainActivity extends Activity {
             final int oldSize = homeWorksCache == null ? -1 : homeWorksCache.size();
             homeWorksCache = items;
             if (items.size() != oldSize && currentTab == 0) {
-                ui.post(this::showHome);
+                postUi(this::showHome);
             }
         }).start();
     }
@@ -4493,6 +4524,7 @@ public class MainActivity extends Activity {
                 if (!renderedDay.isEmpty() && !today.equals(renderedDay)) {
                     if (currentTab == 1) {
                         api = new Api();
+                        selectedWeek = 0;
                         showSchedule();
                     }
                     return;
@@ -4513,11 +4545,17 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
-            // 跳系统「电池优化」列表，用户自己找到本应用设为「不优化」
-            // 这样无需申请 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 敏感权限
+            // 优先直接请求系统把本应用加入电池优化白名单；不支持时再打开列表手动设置
+            try {
+                Intent req = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:" + getPackageName()));
+                startActivity(req);
+                toast("请允许「智慧校园」忽略电池优化");
+                return;
+            } catch (Exception ignored) {}
             Intent i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
             startActivity(i);
-            toast("在列表里找到「智慧校园签到」，选「不优化」");
+            toast("在列表里找到「智慧校园」，选「不优化」");
         } catch (Exception e) {
             try {
                 startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
@@ -4526,7 +4564,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void maybeRequestNotifyPermission() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        try {
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+            SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
+            if (sp.getBoolean("notify_asked", false)) return;
+            sp.edit().putBoolean("notify_asked", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
+        } catch (Throwable ignored) {}
+    }
+
     private void startGuardService() {
+        maybeRequestNotifyPermission();
         try {
             Intent i = new Intent(this, SignService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
@@ -4708,12 +4759,16 @@ public class MainActivity extends Activity {
             String checkIn = it.optString("checkIn", "");
 
             boolean done = "NORMAL".equals(status) || "LATE".equals(status)
-                    || "COMPENSATE".equals(status) || signed;
+                    || "COMPENSATE".equals(status) || "ED".equals(status)
+                    || "LOA".equals(status) || signed;
             long nowMs = System.currentTimeMillis();
 
             if (done) {
                 st.setText("已签到");
                 st.setTextColor(GREEN);
+            } else if ("DISABLED".equals(status)) {
+                st.setText("—");
+                st.setTextColor(TXT_SUB);
             } else if (isToday && begin > 0 && nowMs < begin) {
                 st.setText("—");
                 st.setTextColor(TXT_SUB);
@@ -4758,12 +4813,19 @@ public class MainActivity extends Activity {
         loading = true;
         new Thread(() -> {
             try {
-                if (!api.hasToken()) {                     // 不再自动登录
-                    ui.post(() -> head.setText("登录已失效，请重新打开应用"));
+                String authErr = ensureApiSession();
+                if (authErr != null) {
+                    final String ae = authErr;
+                    postUi(() -> head.setText(ae));
                     loading = false;
                     return;
                 }
                 JSONObject wk = api.currentWeek().optJSONObject("data");
+                if (wk == null) {
+                    postUi(() -> head.setText(api.hasToken() ? "课表接口异常，稍后重试" : "登录已失效，请重新登录"));
+                    loading = false;
+                    return;
+                }
                 String sid = wk.optString("semesterId");
                 int curWeek = wk.optInt("week");
                 int week = selectedWeek > 0 ? selectedWeek : curWeek;
@@ -4773,7 +4835,13 @@ public class MainActivity extends Activity {
                 shownWeek = week;
 
                 JSONObject td = api.timetable(sid, week).optJSONObject("data");
+                if (td == null) {
+                    postUi(() -> head.setText("课表接口异常，稍后重试"));
+                    loading = false;
+                    return;
+                }
                 JSONArray periods = td.optJSONArray("periods");
+                if (periods == null) periods = new JSONArray();
                 JSONArray limits = td.optJSONObject("timetable") != null
                         ? td.optJSONObject("timetable").optJSONArray("periodLimits") : null;
 
@@ -4827,13 +4895,13 @@ public class MainActivity extends Activity {
 
                 if (selectedDay < 0) selectedDay = (now.getDay() + 6) % 7;
                 if (reqId != scheduleReqId) return;   // 已被新请求取代，丢弃
-                ui.post(() -> renderDay(head, todayBox));
+                postUi(() -> renderDay(head, todayBox));
             } catch (Exception e) {
                 String m = e.getMessage() == null ? "网络异常" : e.getMessage();
                 final String msg = m.contains("502") || m.contains("html") || m.contains("Gateway")
                         ? "学校平台暂时不可用" : m;
                 if (reqId == scheduleReqId) {
-                    ui.post(() -> {
+                    postUi(() -> {
                         try {
                             head.setText("课表加载失败：" + msg);
                             head.setOnClickListener(v -> {
@@ -4888,9 +4956,12 @@ public class MainActivity extends Activity {
         if (guestMode) { toast("请先登录"); return; }
         new Thread(() -> {
             try {
+                String authErr = ensureApiSession();
+                if (authErr != null) { final String ae = authErr; postUi(() -> toast("登录未成功：" + ae)); return; }
                 String sid = curSemesterId;
                 if (sid == null || sid.isEmpty()) {
                     JSONObject wk = api.currentWeek().optJSONObject("data");
+                    if (wk == null) { postUi(() -> toast("读取周次失败，请稍后重试")); return; }
                     sid = wk.optString("semesterId");
                 }
                 JSONArray arr = api.weekOptions(sid).optJSONArray("data");
@@ -4904,9 +4975,9 @@ public class MainActivity extends Activity {
                 if (max == 0) { min = 1; max = 20; }
                 maxWeek = max;
                 final int fmin = min, fmax = max;
-                ui.post(() -> showWeekPicker(fmin, fmax));
+                postUi(() -> showWeekPicker(fmin, fmax));
             } catch (Exception e) {
-                ui.post(() -> toast("周次加载失败：" + e.getMessage()));
+                postUi(() -> toast("周次加载失败：" + e.getMessage()));
             }
         }).start();
     }
@@ -4935,7 +5006,7 @@ public class MainActivity extends Activity {
                 org.json.JSONObject r = api.checkIn(activityId, course, lat, lng);
                 boolean ok = r.optBoolean("success", false) || "0".equals(r.optString("status"));
                 String msg = r.optString("msg", "");
-                ui.post(() -> {
+                postUi(() -> {
                     if (ok) {
                         toast("签到成功：" + course);
                         allCourses.clear();      // 清掉课表缓存，强制重新拉取签到状态
@@ -4945,7 +5016,7 @@ public class MainActivity extends Activity {
                     }
                 });
             } catch (Exception e) {
-                ui.post(() -> toast("签到出错：" + e.getMessage()));
+                postUi(() -> toast("签到出错：" + e.getMessage()));
             }
         }).start();
     }
@@ -5553,12 +5624,12 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 final ElectricityApi.Report rep = ElectricityApi.fetch(meterId);
-                ui.post(() -> {
+                postUi(() -> {
                     if (elecBody != null) showElectricDashboard(rep);
                 });
             } catch (Throwable e) {
                 final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
-                ui.post(() -> {
+                postUi(() -> {
                     if (elecBody != null) showElectricError(msg);
                 });
             }
@@ -5623,7 +5694,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 final List<ElectricityApi.Building> list = ElectricityApi.buildings();
-                ui.post(() -> {
+                postUi(() -> {
                     if (elecBody == null) return;
                     elecBody.removeAllViews();
                     TextView hint = new TextView(this);
@@ -5645,7 +5716,7 @@ public class MainActivity extends Activity {
                 });
             } catch (Throwable e) {
                 final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
-                ui.post(() -> { if (elecBody != null) showElectricError(msg); });
+                postUi(() -> { if (elecBody != null) showElectricError(msg); });
             }
         }).start();
     }
@@ -5683,7 +5754,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 final List<ElectricityApi.Room> rooms = ElectricityApi.rooms(b.id, floor);
-                ui.post(() -> {
+                postUi(() -> {
                     if (elecBody == null) return;
                     elecBody.removeAllViews();
                     TextView hint = new TextView(this);
@@ -5721,7 +5792,7 @@ public class MainActivity extends Activity {
                 });
             } catch (Throwable e) {
                 final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
-                ui.post(() -> { if (elecBody != null) showElectricError(msg); });
+                postUi(() -> { if (elecBody != null) showElectricError(msg); });
             }
         }).start();
     }
@@ -5740,12 +5811,12 @@ public class MainActivity extends Activity {
                 SecurePrefs.putString(this, ELEC_ROOM_FULL, full);
                 SecurePrefs.putString(this, ELEC_METER_ID, m[0]);
                 final ElectricityApi.Report rep = ElectricityApi.fetch(m[0]);
-                ui.post(() -> {
+                postUi(() -> {
                     if (elecBody != null) showElectricDashboard(rep);
                 });
             } catch (Throwable e) {
                 final String msg = e.getMessage() == null ? "网络不通" : e.getMessage();
-                ui.post(() -> { if (elecBody != null) showElectricError(msg); });
+                postUi(() -> { if (elecBody != null) showElectricError(msg); });
             }
         }).start();
     }
