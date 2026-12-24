@@ -17,7 +17,9 @@ import javax.crypto.Cipher;
 
 /** 平台接口：登录 / 课表 / 签到前信息 / 签到 */
 public class Api {
-    static final String BASE = "https://zhxy.ylzy.edu.cn";
+    // 公开版通过后端代理访问平台；本地 .local_secrets 留空时仍直连学校平台
+    static final String BASE = (Secrets.API_BASE != null && !Secrets.API_BASE.isEmpty())
+            ? Secrets.API_BASE : "https://zhxy.ylzy.edu.cn";
     // 平台凭据由构建时注入，见 Secrets（不提交到仓库）
     // 登录公钥由构建时注入，见 Secrets（不提交到仓库）
 
@@ -198,7 +200,9 @@ public class Api {
     JSONObject login(String user, String pass) throws Exception {
         synchronized (AUTH_LOCK) {
             HttpURLConnection c = open("/uis/oauth2/token", "POST");
-            c.setRequestProperty("Authorization", Secrets.BASIC_U);
+            if (Secrets.BASIC_U != null && !Secrets.BASIC_U.isEmpty()) {
+                c.setRequestProperty("Authorization", Secrets.BASIC_U);
+            }
             c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
             c.setDoOutput(true);
             String form = "grant_type=password"
