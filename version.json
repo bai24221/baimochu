@@ -1,9 +1,9 @@
 {
-  "versionCode": 223,
-  "versionName": "3.0.16",
+  "versionCode": 224,
+  "versionName": "3.0.17",
   "size": "741 KB",
-  "sha256": "cc51128ae76048fcd7e6ec878f56efadd09167f5ab70329dca79f0fc2c67e067",
+  "sha256": "be4ca83230c8e1da284bb79a7f92553f2305035fcd978061306cbaf2b7f94307",
   "date": "2026-12-24",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "1. 兼容 Android 7（Base64、通知通道）\\n2. 修复课表空指针、401/token 失效自动重登、统一登录退避\\n3. 自动更新多源重试、WebView 泄漏与生命周期保护、跨天周次重置\\n4. 修复扫码/签到状态、待办合并、登录错误提示\\n5. 守护服务新增 WakeLock、AlarmManager、通知权限请求、电池优化直达、减少重复请求和简报补发"
+  "notes": "平台凭据移出源码，改为本地 .local_secrets 或环境变量构建注入（不影响已发布安装包使用）"
 }
