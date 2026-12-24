@@ -8,3 +8,4 @@ landing/version.json
 .keystore_pass
 *.jks
 release.py
+.local_secrets
