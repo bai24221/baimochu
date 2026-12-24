@@ -12,7 +12,6 @@ import java.net.URLEncoder;
 import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 
 import javax.crypto.Cipher;
 
@@ -74,13 +73,28 @@ public class Api {
 
     static long lockUntilMs() { return lockUntil; }
 
+    /** 服务端返回 401 / token 被踢：清掉本次会话，但保留登录退避时间 */
+    static void expireSession() {
+        synchronized (AUTH_LOCK) {
+            token = "";
+            cookie = "";
+            expireAt = 0;
+            persistAuth();
+        }
+    }
+
+    static boolean isLockedMessage(String msg) {
+        return msg != null && (msg.contains("锁定") || msg.contains("冻结")
+                || msg.contains("次数过多") || msg.contains("禁用") || msg.contains("受限"));
+    }
+
     /** RSA/ECB/PKCS1Padding 加密（与前端 JSEncrypt 一致） */
     static String rsa(String plain) throws Exception {
-        byte[] der = Base64.getDecoder().decode(PUBKEY);
+        byte[] der = android.util.Base64.decode(PUBKEY, android.util.Base64.DEFAULT);
         PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
         Cipher c = Cipher.getInstance("RSA/ECB/PKCS1Padding");
         c.init(Cipher.ENCRYPT_MODE, key);
-        return Base64.getEncoder().encodeToString(c.doFinal(plain.getBytes("UTF-8")));
+        return android.util.Base64.encodeToString(c.doFinal(plain.getBytes("UTF-8")), android.util.Base64.NO_WRAP);
     }
 
     private static String read(InputStream in) throws Exception {
@@ -143,9 +157,18 @@ public class Api {
         int code = c.getResponseCode();
         String ck = collectCookie(c);
         if (ck.length() > 0) cookie = ck;
+        if (code == 401) expireSession();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         String body = in == null ? "" : read(in);
-        try { return new JSONObject(body); } catch (Exception e) { return new JSONObject().put("status", String.valueOf(code)); }
+        try {
+            JSONObject jo = new JSONObject(body);
+            if ("401".equals(jo.optString("status", "")) || jo.optInt("code", 0) == 401) {
+                expireSession();
+            }
+            return jo;
+        } catch (Exception e) {
+            throw new Exception("服务返回异常（HTTP " + code + "）");
+        }
     }
 
     JSONObject postJson(String path, JSONObject data) throws Exception {
@@ -158,9 +181,18 @@ public class Api {
         int code = c.getResponseCode();
         String ck = collectCookie(c);
         if (ck.length() > 0) cookie = ck;
+        if (code == 401) expireSession();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         String body = in == null ? "" : read(in);
-        try { return new JSONObject(body); } catch (Exception e) { return new JSONObject().put("status", String.valueOf(code)); }
+        try {
+            JSONObject jo = new JSONObject(body);
+            if ("401".equals(jo.optString("status", "")) || jo.optInt("code", 0) == 401) {
+                expireSession();
+            }
+            return jo;
+        } catch (Exception e) {
+            throw new Exception("服务返回异常（HTTP " + code + "）");
+        }
     }
 
     /** oauth2 密码登录（全进程互斥，同一时间只发一个请求） */
