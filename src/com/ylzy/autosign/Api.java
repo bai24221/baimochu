@@ -18,9 +18,8 @@ import javax.crypto.Cipher;
 /** 平台接口：登录 / 课表 / 签到前信息 / 签到 */
 public class Api {
     static final String BASE = "https://zhxy.ylzy.edu.cn";
-    static final String BASIC_U = "Basic dS1jbGllbnQ6TktWMWNUMHU3Ukx5bWtVNA==";
-    static final String PUBKEY =
-        "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC/30MzjNPFAjXbcRDqvekLKYS9az9y6elBeNoiCztvU3Qi9918K9TqiHA4hXw59zSsbsVSGOFXJw15RVfWl2a0kiEQ9NVbfrcnWQEQ2ZHtmyL1Nrcv5rDLDHywpssxMY8kL0cSGKLteTK558sv/JwYdDcxQKZf42yvQruR7BLZ7QIDAQAB";
+    // 平台凭据由构建时注入，见 Secrets（不提交到仓库）
+    // 登录公钥由构建时注入，见 Secrets（不提交到仓库）
 
     // ---- 全局共享登录会话（MainActivity 与 SignService 共用同一份）----
     private static String token = "";
@@ -90,7 +89,7 @@ public class Api {
 
     /** RSA/ECB/PKCS1Padding 加密（与前端 JSEncrypt 一致） */
     static String rsa(String plain) throws Exception {
-        byte[] der = android.util.Base64.decode(PUBKEY, android.util.Base64.DEFAULT);
+        byte[] der = android.util.Base64.decode(Secrets.PUBKEY, android.util.Base64.DEFAULT);
         PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
         Cipher c = Cipher.getInstance("RSA/ECB/PKCS1Padding");
         c.init(Cipher.ENCRYPT_MODE, key);
@@ -199,7 +198,7 @@ public class Api {
     JSONObject login(String user, String pass) throws Exception {
         synchronized (AUTH_LOCK) {
             HttpURLConnection c = open("/uis/oauth2/token", "POST");
-            c.setRequestProperty("Authorization", BASIC_U);
+            c.setRequestProperty("Authorization", Secrets.BASIC_U);
             c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
             c.setDoOutput(true);
             String form = "grant_type=password"
