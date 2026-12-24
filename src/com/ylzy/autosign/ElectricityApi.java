@@ -70,7 +70,7 @@ public class ElectricityApi {
 
     private static String token() throws Exception {
         if (jwt != null && jwt.length() > 0) return jwt;
-        String p2 = md5("phAPI");
+        String p2 = md5(Secrets.ELEC_KEY);
         String url = BASE + "/v3/XINTFLg/SpecialSignIn?p3=1&p2=" + p2 + "&p1=ph";
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod("GET");
