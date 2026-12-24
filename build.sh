@@ -8,6 +8,22 @@ Q="qemu-x86_64-static -L /root/x86root"
 
 rm -rf build && mkdir -p build/gen build/classes build/dex
 
+# 平台凭据从本地 .local_secrets 或环境变量注入，不写入源码
+if [ -f .local_secrets ]; then . ./.local_secrets; fi
+: "${AUTH_BASIC_U:?缺少 AUTH_BASIC_U：请设置环境变量或 .local_secrets}"
+: "${AUTH_PUBKEY:?缺少 AUTH_PUBKEY：请设置环境变量或 .local_secrets}"
+: "${ELEC_SIGN_KEY:?缺少 ELEC_SIGN_KEY：请设置环境变量或 .local_secrets}"
+mkdir -p build/gen/com/ylzy/autosign
+cat > build/gen/com/ylzy/autosign/Secrets.java <<JAVA
+package com.ylzy.autosign;
+
+final class Secrets {
+    static final String BASIC_U = "$AUTH_BASIC_U";
+    static final String PUBKEY = "$AUTH_PUBKEY";
+    static final String ELEC_KEY = "$ELEC_SIGN_KEY";
+}
+JAVA
+
 echo "[1/6] 编译资源"
 $Q $BT/aapt2 compile --dir res -o build/res.zip
 
