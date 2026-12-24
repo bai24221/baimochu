@@ -29,6 +29,7 @@ class CxApi {
 
     /** 一条 "name=value" 形式的 Cookie 串 */
     String cookie = "";
+    String loginError = "";
 
     static class Course {
         String name = "";
@@ -45,6 +46,7 @@ class CxApi {
     // ---------------- 登录 ----------------
 
     boolean login(String phone, String pwd) {
+        loginError = "";
         try {
             String form = "fid=-1"
                     + "&uname=" + URLEncoder.encode(phone, "UTF-8")
@@ -56,8 +58,8 @@ class CxApi {
                     new URL("https://passport2.chaoxing.com/fanyalogin").openConnection();
             c.setRequestMethod("POST");
             c.setDoOutput(true);
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(6000);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
             c.setRequestProperty("User-Agent", UA);
             c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
 
@@ -91,10 +93,21 @@ class CxApi {
             // 有时 status=true 但 cookie 不全，补一次首页请求拿全
             if (ok) {
                 get("https://i.chaoxing.com/");
-                return cookie.contains("_uid=");
+                if (cookie.contains("_uid=")) return true;
+                loginError = "登录成功但会话不完整，请重试或到网页端登录";
+                return false;
+            }
+            String msg = jo.optString("msg", "");
+            if (msg.contains("验证码") || msg.contains("滑块") || msg.contains("captcha")) {
+                loginError = "需要验证码，请先到学习通网页端完成验证";
+            } else if (msg.contains("密码") || msg.contains("账号")) {
+                loginError = msg;
+            } else {
+                loginError = msg.isEmpty() ? "账号或密码错误" : msg;
             }
             return false;
         } catch (Exception e) {
+            loginError = "网络错误：" + (e.getMessage() == null ? e.toString() : e.getMessage());
             return false;
         }
     }
@@ -171,13 +184,15 @@ class CxApi {
             String json = get("https://mooc1.chaoxing.com/mooc-ans/api/workTestPendingNew?classIds=" + co.clazzId);
             if (json == null || json.isEmpty()) return;
             JSONArray arr = new JSONArray(json);
-            if (arr.length() > 0) {
-                JSONObject o = arr.optJSONObject(0);
-                if (o != null) {
-                    co.hasWork = o.optBoolean("hasWorkMsg", false);
-                    co.hasExam = o.optBoolean("hasExamMsg", false);
-                }
+            boolean hasWork = false, hasExam = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                hasWork |= o.optBoolean("hasWorkMsg", false);
+                hasExam |= o.optBoolean("hasExamMsg", false);
             }
+            co.hasWork = hasWork;
+            co.hasExam = hasExam;
         } catch (Exception ignored) {}
     }
 
@@ -725,8 +740,8 @@ class CxApi {
     private String get(String url) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(6000);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
             c.setRequestProperty("User-Agent", UA);
             if (cookie != null && !cookie.isEmpty() && isSecureChaoxing(url)) {
                 c.setRequestProperty("Cookie", cookie);
