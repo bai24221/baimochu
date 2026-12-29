@@ -33,7 +33,7 @@ $Q $BT/aapt2 compile --dir res -o build/res.zip
 
 echo "[2/6] 链接资源 + 生成 R.java"
 $Q $BT/aapt2 link -o build/base.apk -I $PLAT \
-  --manifest AndroidManifest.xml -R build/res.zip \
+  -A assets --manifest AndroidManifest.xml -R build/res.zip \
   --java build/gen --min-sdk-version 24 --target-sdk-version 34 --auto-add-overlay
 
 echo "[3/6] 编译 Java"
