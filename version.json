@@ -1,9 +1,9 @@
 {
-  "versionCode": 225,
-  "versionName": "3.0.18",
-  "size": "938 KB",
-  "sha256": "dc29c8af9429cd65106dda4d39a12472de952f8933a91c8feec8039bba54d286",
+  "versionCode": 226,
+  "versionName": "3.0.19",
+  "size": "922 KB",
+  "sha256": "77297b6d5bea44d3fac855a6e638c25b5338e8efd60bc917f572c35fe7d56a5a",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "新增桌宠悬浮窗：长按展开智慧校园功能，拖动桌宠到首页/课表/学习通/快递/电费/设置松手跳转；个性化新增宠物入口与宠物选择/导入/设置页，创意工坊接入 dsh-go 接口"
+  "notes": "参考 dsh-go 完善宠物选择页与创意工坊：使用工坊真实宠物预览，补全工坊投稿入口/分类/标签/刷新"
 }
