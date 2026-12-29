@@ -1559,7 +1559,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView footer = new TextView(this);
-        footer.setText("hw2948911-cmd · LicenseRef-Author-Permission\n导入你自己的像素宠物：一个 zip，里面是 pack.json 和序列帧 PNG。长按导入的宠物可以删除。");
+        footer.setText("导入你自己的像素宠物：一个 zip，里面是 pack.json 和序列帧 PNG。长按导入的宠物可以删除。");
         footer.setTextSize(11);
         footer.setTextColor(TXT_SUB);
         footer.setPadding(dp(4), dp(10), dp(4), dp(14));
