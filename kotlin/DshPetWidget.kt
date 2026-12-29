@@ -11,6 +11,8 @@ import java.util.concurrent.Executors
 class DshPetWidget(context: Context, private val id: String, private val cb: Callbacks) {
     interface Callbacks {
         fun onDrag(dx: Int, dy: Int)
+        fun onDragEnd(velocityX: Float)
+        fun onPoke(leftHalf: Boolean, x: Float, y: Float)
         fun onLongPress(rawX: Float, rawY: Float)
         fun onMenuMove(rawX: Float, rawY: Float)
         fun onMenuEnd(rawX: Float, rawY: Float, cancelled: Boolean)
@@ -20,9 +22,9 @@ class DshPetWidget(context: Context, private val id: String, private val cb: Cal
     val view: PetView = PetView(context, object : PetView.Listener {
         override fun onDragStart() {}
         override fun onDrag(dx: Int, dy: Int) = cb.onDrag(dx, dy)
-        override fun onDragEnd(velocityX: Float) {}
+        override fun onDragEnd(velocityX: Float) = cb.onDragEnd(velocityX)
         override fun onDragCancel() {}
-        override fun onPoke(leftHalf: Boolean, x: Float, y: Float) { react(leftHalf) }
+        override fun onPoke(leftHalf: Boolean, x: Float, y: Float) { cb.onPoke(leftHalf, x, y); react(leftHalf) }
         override fun onTap(leftHalf: Boolean) { /* 不跳转首页 */ }
         override fun onLongPress(rawX: Float?, rawY: Float?) { if (rawX != null && rawY != null) cb.onLongPress(rawX, rawY) }
         override fun onMenuMove(rawX: Float, rawY: Float) = cb.onMenuMove(rawX, rawY)
