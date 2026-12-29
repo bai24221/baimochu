@@ -127,3 +127,4 @@
 | 3.0.23 | 231 | 点按桌宠改为播放 dsh-go 宠物包中的反应动画帧（react/poke/tap 等），不再跳转首页 |
 | 3.0.24 | 232 | 接入 Kotlin 编译器，直接使用 dsh-go 原版 PetMenuView/PetWheelGeometry 菜单源码（仅替换智慧校园功能图标/动作） |
 | 3.0.25 | 233 | 继续搬入 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames 源码与完整宠物包资源，Kotlin 编译通过 |
+| 3.0.26 | 234 | 桌宠运行层改用 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames，Kotlin 包装器 DshPetWidget 接入悬浮窗与菜单滑动选择 |
