@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
@@ -27,6 +29,32 @@ public class PetService extends Service {
     private WindowManager.LayoutParams petLp;
     private int petW = 120, petH = 120;
     private boolean menuVisible = false;
+    private boolean tucked = false;
+    private final Handler idleHandler = new Handler(Looper.getMainLooper());
+    private final Runnable fadeRun = new Runnable() { @Override public void run() {
+        if (petView != null && PetPrefs.fade(PetService.this) && !tucked) petView.setAlpha(0.55f);
+    }};
+    private final Runnable tuckRun = new Runnable() { @Override public void run() {
+        if (petLp == null || petW <= 0) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        boolean left = petLp.x + petW / 2f < dm.widthPixels / 2f;
+        petLp.x = left ? -petW / 2 : dm.widthPixels - (petW - petW / 2);
+        if (petView != null) try { petView.setAlpha(0.7f); wm.updateViewLayout(petView, petLp); } catch (Throwable ignored) {}
+        tucked = true;
+    }};
+    private void resetIdle() {
+        idleHandler.removeCallbacks(fadeRun); idleHandler.removeCallbacks(tuckRun);
+        if (petView != null) petView.setAlpha(1f);
+        if (tucked && petLp != null) {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            boolean left = petLp.x + petW / 2f < dm.widthPixels / 2f;
+            petLp.x = left ? 0 : Math.max(0, dm.widthPixels - petW);
+            if (petView != null) try { wm.updateViewLayout(petView, petLp); } catch (Throwable ignored) {}
+            tucked = false;
+        }
+        idleHandler.postDelayed(fadeRun, 12000);
+        idleHandler.postDelayed(tuckRun, 30000);
+    }
 
     public static void sync(Context c) {
         try {
@@ -52,6 +80,7 @@ public class PetService extends Service {
             stopSelf(); return START_NOT_STICKY;
         }
         if (petView == null || widget == null) showPet();
+        applyTiming();
         return START_STICKY;
     }
 
@@ -79,6 +108,7 @@ public class PetService extends Service {
     private void removePet() {
         if (petView != null) { try { wm.removeView(petView); } catch (Throwable ignored) {} petView = null; }
         widget = null;
+        idleHandler.removeCallbacksAndMessages(null);
         hideMenu();
     }
 
@@ -90,16 +120,37 @@ public class PetService extends Service {
         menuVisible = false;
     }
 
+    private void applyTiming() {
+        if (petView == null) return;
+        boolean activeMode = "active".equals(PetPrefs.timing(this));
+        boolean visible = !(activeMode && MainActivity.foreground);
+        petView.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+        if (dshMenu != null) dshMenu.getView().setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+    }
+
     private void showPet() {
         removePet();
         final String id = PetPrefs.currentId(this);
         widget = new DshPetWidget(this, id, new DshPetWidget.Callbacks() {
             @Override public void onDrag(int dx, int dy) {
+                resetIdle();
                 if (petLp == null) return;
                 petLp.x += dx; petLp.y += dy;
                 if (petView != null) try { wm.updateViewLayout(petView, petLp); } catch (Throwable ignored) {}
             }
+            @Override public void onPoke(boolean leftHalf, float x, float y) { resetIdle(); }
+            @Override public void onDragEnd(float velocityX) {
+                resetIdle();
+                if (petLp == null) return;
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                boolean left = Math.abs(velocityX) >= 1200f ? velocityX < 0 : (petLp.x + petW / 2f) < dm.widthPixels / 2f;
+                petLp.x = left ? 0 : Math.max(0, dm.widthPixels - petW);
+                petLp.y = Math.max(0, Math.min(dm.heightPixels - petH, petLp.y));
+                if (petView != null) try { wm.updateViewLayout(petView, petLp); } catch (Throwable ignored) {}
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("pet_x", petLp.x).putInt("pet_y", petLp.y).apply();
+            }
             @Override public void onLongPress(float rawX, float rawY) {
+                resetIdle();
                 showMenu();
                 if (dshMenu != null) dshMenu.beginPointer(rawX, rawY);
             }
@@ -121,7 +172,8 @@ public class PetService extends Service {
         petLp.x = getSharedPreferences("cfg", MODE_PRIVATE).getInt("pet_x", Math.max(0, dm.widthPixels - petW - Math.round(dp(18))));
         petLp.y = getSharedPreferences("cfg", MODE_PRIVATE).getInt("pet_y", Math.round(dm.heightPixels * 0.55f));
         try { wm.addView(petView, petLp); } catch (Throwable ignored) { petView = null; }
-        widget.load(getResources().getDisplayMetrics().density, () -> {});
+        applyTiming();
+        widget.load(getResources().getDisplayMetrics().density, () -> { resetIdle(); applyTiming(); });
     }
 
     private void showMenu() {
