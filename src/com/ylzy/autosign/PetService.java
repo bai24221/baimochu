@@ -33,6 +33,8 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.ylzy.autosign.PetMenuItem;
+import com.ylzy.autosign.Side;
 
 /** 悬浮桌宠：长按展开智慧校园功能，拖动桌宠到功能上松手跳转。 */
 public class PetService extends Service {
@@ -45,6 +47,8 @@ public class PetService extends Service {
     private final List<RectF> hitRects = new ArrayList<>();
     private final List<Integer> hitTabs = new ArrayList<>();
     private final List<TextView> menuButtons = new ArrayList<>();
+    private PetDshMenu dshMenu;
+    private WindowManager.LayoutParams dshMenuParams;
     private int menuSelected = -1;
     private boolean menuVisible = false;
     private int petSize;
@@ -85,7 +89,10 @@ public class PetService extends Service {
     private final long PRESS_MS = 450;
     private final Runnable longPress = new Runnable() {
         @Override public void run() {
-            if (!moved) { longFired = true; showMenu(); }
+            if (!moved) {
+                longFired = true; showMenu();
+                if (dshMenu != null) dshMenu.beginPointer(downRawX, downRawY);
+            }
         }
     };
 
@@ -152,6 +159,10 @@ public class PetService extends Service {
     }
 
     private void hideMenu() {
+        if (dshMenu != null) {
+            try { wm.removeView(dshMenu.getView()); } catch (Throwable ignored) {}
+            dshMenu = null; dshMenuParams = null;
+        }
         menuVisible = false;
         hitRects.clear(); hitTabs.clear(); menuButtons.clear(); menuSelected = -1;
         if (menuRoot != null) { try { wm.removeView(menuRoot); } catch (Throwable ignored) {} menuRoot = null; }
@@ -200,9 +211,9 @@ public class PetService extends Service {
                     case MotionEvent.ACTION_MOVE:
                         float dx = ev.getRawX() - downRawX, dy = ev.getRawY() - downRawY;
                         if (menuVisible && longFired) {
-                            // dsh-go: 长按后手指在扇形菜单上滑动选择，桌宠不移动
+                            // dsh-go PetWheelGesture：长按后手指滑动选择，桌宠不移动
                             if (Math.hypot(dx, dy) > dp(7)) moved = true;
-                            updateMenuSelection(ev.getRawX(), ev.getRawY());
+                            if (dshMenu != null) dshMenu.movePointer(ev.getRawX(), ev.getRawY());
                             return true;
                         }
                         if (Math.hypot(dx, dy) > dp(7)) {
@@ -216,13 +227,9 @@ public class PetService extends Service {
                     case MotionEvent.ACTION_CANCEL:
                         main.removeCallbacks(longPress);
                         if (menuVisible && longFired) {
-                            if (menuSelected >= 0 && menuSelected < hitTabs.size()) {
-                                int target = hitTabs.get(menuSelected);
-                                hideMenu();
-                                openTab(target);
-                            } else if (moved) {
-                                hideMenu();
-                            }
+                            if (dshMenu != null) dshMenu.endPointer(ev.getRawX(), ev.getRawY(),
+                                    ev.getActionMasked() == MotionEvent.ACTION_CANCEL);
+                            if (menuVisible && moved) hideMenu();
                         } else if (!moved && !longFired && ev.getActionMasked() == MotionEvent.ACTION_UP) {
                             poke();
                         }
@@ -299,79 +306,38 @@ public class PetService extends Service {
     private void showMenu() {
         if (menuVisible || petLp == null) return;
         hideMenu();
-        final String[] icons = {"🏠", "📅", "📚", "📦", "⚡", "⚙"};
         final String[] labels = {"首页", "课表", "学习通", "快递", "电费", "设置"};
         final int[] tabs = {0, 1, 2, 3, 5, 4};
+        final PetMenuItem[] items = {
+                PetMenuItem.HOME, PetMenuItem.SCHEDULE, PetMenuItem.LEARN,
+                PetMenuItem.EXPRESS, PetMenuItem.ELECTRIC, PetMenuItem.SETTINGS
+        };
+        dshMenu = new PetDshMenu(this, labels, items, idx -> {
+            int tb = idx >= 0 && idx < tabs.length ? tabs[idx] : 0;
+            hideMenu();
+            openTab(tb);
+        });
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        menuRoot = new FrameLayout(this);
-        menuRoot.setBackgroundColor(Color.TRANSPARENT);
-        int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-        WindowManager.LayoutParams mlp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
+        float cx = petLp.x + petSize / 2f, cy = petLp.y + petSize / 2f;
+        Side side = cx < dm.widthPixels / 2f ? Side.LEFT : Side.RIGHT;
+        PetWheelGeometry g = dshMenu.place(cx, cy, dm.widthPixels, dm.heightPixels,
+                dm.density, side, getResources().getConfiguration().fontScale);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                g.getBounds().getWidth(), g.getBounds().getHeight(),
+                Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                 PixelFormat.TRANSLUCENT);
-        mlp.gravity = Gravity.TOP | Gravity.START;
-        final int cx = petLp.x + petSize / 2, cy = petLp.y + petSize / 2;
-        final float btn = dp(56);
-        final float radius = Math.max(dp(118), labels.length * dp(62) / 3.14159f);
-        final float mistR = radius + dp(170);
-        final boolean fanRight = cx < dm.widthPixels / 2;
-        final float dir = fanRight ? 1f : -1f;
-        // dsh-go 的径向雾化背景
-        View mist = new View(this) {
-            @Override protected void onDraw(Canvas canvas) {
-                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                p.setShader(new RadialGradient(cx, cy, mistR,
-                        new int[]{0x00000000, 0x00000000, 0x99252A35, 0x99252A35, 0x00000000},
-                        new float[]{0f, 0.18f, 0.34f, 0.74f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawCircle(cx, cy, mistR, p);
-            }
-        };
-        menuRoot.addView(mist, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        for (int i = 0; i < labels.length; i++) {
-            double ang = -Math.PI / 2 + (i + 0.5) * Math.PI / labels.length;
-            float bx = cx + dir * radius * (float) Math.cos(ang);
-            float by = cy + radius * (float) Math.sin(ang);
-            TextView tv = new TextView(this);
-            tv.setText(icons[i]);
-            tv.setTextSize(22);
-            tv.setGravity(Gravity.CENTER);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(Color.WHITE);
-            bg.setStroke(Math.max(1, Math.round(dp(1))), 0x33FFFFFF);
-            tv.setBackground(bg);
-            tv.setElevation(dp(8));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(btn), Math.round(btn));
-            lp.leftMargin = Math.round(bx - btn / 2f); lp.topMargin = Math.round(by - btn / 2f);
-            menuRoot.addView(tv, lp);
-            menuButtons.add(tv);
-            RectF hit = new RectF(bx - btn / 2f - dp(12), by - btn / 2f - dp(12), bx + btn / 2f + dp(12), by + btn / 2f + dp(12));
-            hitRects.add(hit); hitTabs.add(tabs[i]);
-            // 标签在按钮外侧
-            TextView lab = new TextView(this);
-            lab.setText(labels[i]);
-            lab.setTextSize(12.5f);
-            lab.setTextColor(Color.WHITE);
-            lab.setShadowLayer(dp(3), 0, dp(1), 0xAA000000);
-            lab.setGravity(Gravity.CENTER);
-            float lx = cx + dir * (radius + btn / 2f + dp(28)) * (float) Math.cos(ang);
-            float ly = cy + (radius + btn / 2f + dp(28)) * (float) Math.sin(ang);
-            FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            llp.leftMargin = Math.round(lx - dp(34)); llp.topMargin = Math.round(ly - dp(12));
-            menuRoot.addView(lab, llp);
-            hitRects.add(new RectF(lx - dp(40), ly - dp(16), lx + dp(40), ly + dp(16)));
-            hitTabs.add(tabs[i]);
-        }
+        p.gravity = Gravity.TOP | Gravity.START;
+        p.x = g.getBounds().getLeft();
+        p.y = g.getBounds().getTop();
+        dshMenuParams = p;
         try {
-            wm.addView(menuRoot, mlp);
+            wm.addView(dshMenu.getView(), p);
             menuVisible = true;
-        } catch (Throwable ignored) { menuRoot = null; }
+        } catch (Throwable ignored) { dshMenu = null; }
     }
 
     private void openTab(int tab) {
