@@ -139,6 +139,27 @@ public final class PetPrefs {
         } catch (Throwable e) { return 0; }
     }
 
+    public static int reactFrameCount(Context c, String id) {
+        if (!isBuiltin(id)) return 0;
+        String k = builtinKey(id);
+        if ("deepy".equals(k)) return 12;
+        if ("whale".equals(k)) return 10;
+        if ("pink".equals(k)) return 7;
+        if ("fat".equals(k)) return 12;
+        if ("cursor".equals(k)) return 8;
+        return 0;
+    }
+
+    public static Bitmap reactFrame(Context c, String id, int index) {
+        if (!isBuiltin(id)) return null;
+        try {
+            String k = builtinKey(id);
+            try (InputStream in = c.getAssets().open("pets/react/" + k + "/frame" + index + ".png")) {
+                return BitmapFactory.decodeStream(in);
+            }
+        } catch (Throwable ignored) { return null; }
+    }
+
     public static Bitmap animFrame(Context c, String id, int index) {
         try {
             if (isBuiltin(id)) {
