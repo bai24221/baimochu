@@ -40,3 +40,21 @@ enum class PetMenuItem {
     ROOM, UNWATCH, WATCH, TUCK, HIDE_HOUR,
     HOME, SCHEDULE, LEARN, EXPRESS, ELECTRIC
 }
+data class WindowPos(val x: Int, val y: Int)
+class CompanionFloatGeometry(val width: Int = 0, val height: Int = 0) {
+    val whole: FramePx = FramePx(0, 0, width, height)
+    fun frames(box: FramePx): PetFrames? = null
+}
+class PetTaps(private val timeoutMs: Long, private val slop: Float) {
+    private var waiting = false
+    private var at = 0L
+    private var x = 0f
+    private var y = 0f
+    fun second(downMs: Long, upMs: Long, tapX: Float, tapY: Float): Boolean {
+        val paired = waiting && downMs - at in 0..timeoutMs && kotlin.math.hypot(tapX - x, tapY - y) <= slop
+        waiting = !paired
+        at = upMs; x = tapX; y = tapY
+        return paired
+    }
+    fun clear() { waiting = false }
+}
