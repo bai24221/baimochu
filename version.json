@@ -1,9 +1,9 @@
 {
-  "versionCode": 234,
-  "versionName": "3.0.26",
+  "versionCode": 235,
+  "versionName": "3.0.27",
   "size": "9975 KB",
-  "sha256": "81a6b99d4edd06d9b061e056c1f8429c73540027324169d36a19a648862693a9",
+  "sha256": "6b21fe98ff1319415098920225d6f33e59b3e19c60158ae0f86e72cf67937c3f",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "桌宠运行层改用 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames，Kotlin 包装器 DshPetWidget 接入悬浮窗与菜单滑动选择"
+  "notes": "补全桌宠贴边吸附、闲置变淡、自动半藏/唤醒、显示时机前后台切换；保持 dsh-go 原版 PetView/PetSprites/PetMenuView 源码"
 }
