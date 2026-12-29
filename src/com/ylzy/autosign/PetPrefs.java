@@ -74,6 +74,11 @@ public final class PetPrefs {
         return false;
     }
 
+    private static String builtinKey(String id) {
+        for (String[] b : BUILTINS) if (b[0].equals(id)) return b[2];
+        return null;
+    }
+
     public static String builtinPreviewAsset(String id) {
         for (String[] b : BUILTINS) if (b[0].equals(id)) return "pets/previews/" + b[2] + ".png";
         return null;
@@ -121,6 +126,31 @@ public final class PetPrefs {
         File[] fs = f.listFiles();
         if (fs != null) for (File x : fs) deleteTree(x);
         f.delete();
+    }
+
+    public static int animFrameCount(Context c, String id) {
+        if (isBuiltin(id)) return 12;
+        try {
+            for (int i = 0; i < 32; i++) {
+                File f = new File(new File(c.getFilesDir(), "pets/" + id + "/frames"), "frame" + i + ".png");
+                if (!f.exists()) return i;
+            }
+            return 32;
+        } catch (Throwable e) { return 0; }
+    }
+
+    public static Bitmap animFrame(Context c, String id, int index) {
+        try {
+            if (isBuiltin(id)) {
+                String k = builtinKey(id);
+                try (InputStream in = c.getAssets().open("pets/anim/" + k + "/frame" + index + ".png")) {
+                    return BitmapFactory.decodeStream(in);
+                }
+            }
+            File f = new File(new File(c.getFilesDir(), "pets/" + id + "/frames"), "frame" + index + ".png");
+            if (f.exists()) return BitmapFactory.decodeFile(f.getAbsolutePath());
+        } catch (Throwable ignored) {}
+        return loadBitmap(c, id);
     }
 
     /** 导入 zip 宠物包，返回新宠物 id；失败抛出可显示的中文异常。 */
@@ -207,6 +237,36 @@ public final class PetPrefs {
         try (FileOutputStream fo = new FileOutputStream(new File(dir, "pack.json"))) {
             fo.write(pack);
         }
+        // 提取 idle 动画帧，供悬浮桌宠播放
+        try {
+            JSONObject anims2 = pj.optJSONObject("animations");
+            JSONObject a2 = anims2 != null ? anims2.optJSONObject("idle") : null;
+            if (a2 == null && anims2 != null && anims2.length() > 0) {
+                java.util.Iterator<String> it2 = anims2.keys();
+                if (it2.hasNext()) a2 = anims2.optJSONObject(it2.next());
+            }
+            if (a2 != null) {
+                String sh2 = a2.optString("sheet", "");
+                byte[] shb = files.get(sh2);
+                Bitmap sheetBmp = shb != null ? BitmapFactory.decodeByteArray(shb, 0, shb.length) : null;
+                if (sheetBmp != null) {
+                    int fw2 = a2.optInt("frameW", sheetBmp.getWidth());
+                    int fh2 = a2.optInt("frameH", sheetBmp.getHeight());
+                    int cols2 = Math.max(1, a2.optInt("cols", 1));
+                    File fdir = new File(dir, "frames");
+                    fdir.mkdirs();
+                    int n = Math.min(cols2, 12);
+                    for (int fi = 0; fi < n; fi++) {
+                        int fx = (fi % cols2) * fw2, fy = (fi / cols2) * fh2;
+                        if (fx + fw2 > sheetBmp.getWidth() || fy + fh2 > sheetBmp.getHeight()) break;
+                        Bitmap fr = Bitmap.createBitmap(sheetBmp, fx, fy, fw2, fh2);
+                        try (FileOutputStream fo = new FileOutputStream(new File(fdir, "frame" + fi + ".png"))) {
+                            fr.compress(Bitmap.CompressFormat.PNG, 100, fo);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
         return id;
     }
 
