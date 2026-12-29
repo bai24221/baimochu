@@ -1,9 +1,9 @@
 {
-  "versionCode": 233,
-  "versionName": "3.0.25",
+  "versionCode": 234,
+  "versionName": "3.0.26",
   "size": "9975 KB",
-  "sha256": "dbadbb2be0deac3fb4a4a01873cf71e4d3ee0e99858fdccdb1ee481df8c5db61",
+  "sha256": "81a6b99d4edd06d9b061e056c1f8429c73540027324169d36a19a648862693a9",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "继续搬入 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames 源码与完整宠物包资源，Kotlin 编译通过"
+  "notes": "桌宠运行层改用 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames，Kotlin 包装器 DshPetWidget 接入悬浮窗与菜单滑动选择"
 }
