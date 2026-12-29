@@ -1,9 +1,9 @@
 {
-  "versionCode": 231,
-  "versionName": "3.0.23",
-  "size": "2451 KB",
-  "sha256": "7a5c29b12a56c1efcc6e48a98f77c2c016b9d5fbf7404105b70043157e2b47c3",
+  "versionCode": 232,
+  "versionName": "3.0.24",
+  "size": "3131 KB",
+  "sha256": "c9199054491d8457379d77a747607afbf7d9f426de9fd4ba5c851e9069496ab7",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "点按桌宠改为播放 dsh-go 宠物包中的反应动画帧（react/poke/tap 等），不再跳转首页"
+  "notes": "接入 Kotlin 编译器，直接使用 dsh-go 原版 PetMenuView/PetWheelGeometry 菜单源码（仅替换智慧校园功能图标/动作）"
 }
