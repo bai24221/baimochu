@@ -173,6 +173,12 @@ public class MainActivity extends Activity {
           + "})()";
     private static final int REQ_WEB_FILE = 2001;
     private int currentTab = 0;           // 0=课表 1=设置
+    private boolean petSubPage = false;
+    private boolean petWorkshopPage = false;
+    private int pendingPetTab = -1;
+    private int workshopTab = 0;
+    private String workshopQuery = "";
+    private java.util.List<PetWorkshop.Entry> workshopEntries = new java.util.ArrayList<>();
     private String user, pass;
     private boolean guestMode = false;
     private boolean loading = false;
@@ -196,6 +202,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        PetService.sync(this);
+        if (pendingPetTab >= 0 && currentTab >= 0) postUi(this::applyPendingPetTab);
         root.postDelayed(() -> {
             for (TextView tv : marqueeViews) { tv.setSelected(false); tv.setSelected(true); }
         }, 200);
@@ -242,6 +250,7 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(0);   // 深色背景用浅色状态栏图标
             getWindow().setStatusBarColor(BG_TOP);
         }
+        handlePetIntent(getIntent());
         showSplash();
         checkUpdate();
         postUiDelayed(nowLineTicker, 1000);
@@ -503,6 +512,7 @@ public class MainActivity extends Activity {
                 startGuardService();
             }
             showHome();
+            applyPendingPetTab();
             return;
         }
         sessionTried = true;
@@ -541,6 +551,7 @@ public class MainActivity extends Activity {
                 }
                 rebuildDrawer();
                 showHome();
+                applyPendingPetTab();
             });
         }).start();
     }
@@ -1169,6 +1180,8 @@ public class MainActivity extends Activity {
     /** 个性化：深浅色 / 配色 / 卡片浓度 */
     private void showAppearance() {
         currentTab = 6;
+        petSubPage = false;
+        petWorkshopPage = false;
         cxBack.clear();
         settingsSubPage = false;
         drawerEnabled = true;
@@ -1192,6 +1205,11 @@ public class MainActivity extends Activity {
         col.addView(head);
 
         final SharedPreferences sp = getSharedPreferences("cfg", MODE_PRIVATE);
+
+        // ---------- 宠物 ----------
+        col.addView(sectionLabel("宠物"));
+        col.addView(petEntryRow());
+
         int mode = sp.getInt("theme_mode", 2);
         int accentIdx = sp.getInt("theme_accent", 0);
         int card = sp.getInt("theme_card", 8);
@@ -1312,6 +1330,594 @@ public class MainActivity extends Activity {
 
         sv.addView(col);
         contentArea.addView(sv, fullParams());
+    }
+
+
+    // ================= 桌宠 =================
+    private static final int REQ_PET_IMPORT = 3101;
+    private boolean workshopLoaded = false;
+    private boolean workshopLoading = false;
+
+    private View petEntryRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(14), dp(14), dp(14));
+        row.setBackground(roundRect(CARD, 16, 0));
+        TextView ic = new TextView(this);
+        ic.setText("☺");
+        ic.setTextSize(22);
+        ic.setTextColor(Color.WHITE);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(roundRect(0xFF4B4477, 20, 0));
+        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+        row.addView(ic);
+        TextView title = new TextView(this);
+        title.setText("宠物");
+        title.setTextSize(15);
+        title.setTextColor(TXT_MAIN);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(12), 0, 0, 0);
+        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView value = new TextView(this);
+        value.setText(PetPrefs.name(this, PetPrefs.currentId(this)));
+        value.setTextSize(13);
+        value.setTextColor(TXT_SUB);
+        row.addView(value);
+        TextView arrow = new TextView(this);
+        arrow.setText("›");
+        arrow.setTextSize(20);
+        arrow.setTextColor(TXT_SUB);
+        arrow.setPadding(dp(8), 0, 0, 0);
+        row.addView(arrow);
+        row.setOnClickListener(v -> showPetSettings());
+        return row;
+    }
+
+    private LinearLayout petPageHeader(String title, View.OnClickListener back) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView b = new TextView(this);
+        b.setText("←");
+        b.setTextSize(20);
+        b.setTextColor(TXT_MAIN);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(roundRect(CARD, 20, 0));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+        b.setOnClickListener(back);
+        head.addView(b);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(20);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(TXT_MAIN);
+        t.setPadding(dp(14), 0, 0, 0);
+        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return head;
+    }
+
+    private View petActionCard(String icon, String title, String sub, View.OnClickListener click) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(roundRect(CARD, 16, 0));
+        TextView ic = new TextView(this);
+        ic.setText(icon);
+        ic.setTextSize(20);
+        ic.setTextColor(TXT_SUB);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(roundRect(STROKE, 18, 0));
+        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(ic);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), 0, 0, 0);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(15);
+        t.setTextColor(TXT_MAIN);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        texts.addView(t);
+        if (sub != null && !sub.isEmpty()) {
+            TextView st = new TextView(this);
+            st.setText(sub);
+            st.setTextSize(12);
+            st.setTextColor(TXT_SUB);
+            st.setPadding(0, dp(3), 0, 0);
+            texts.addView(st);
+        }
+        card.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView a = new TextView(this);
+        a.setText("›");
+        a.setTextSize(20);
+        a.setTextColor(TXT_SUB);
+        card.addView(a);
+        card.setOnClickListener(click);
+        return card;
+    }
+
+    private View petTile(String id, String label, boolean selected, boolean imported) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(4), dp(4), dp(4), dp(4));
+        FrameLayout box = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(CARD);
+        if (selected) { bg.setStroke(dp(2), BLUE); } else { bg.setStroke(dp(1), STROKE); }
+        box.setBackground(bg);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(96));
+        box.setLayoutParams(blp);
+        if (PetPrefs.NONE.equals(id)) {
+            TextView none = new TextView(this);
+            none.setText("—");
+            none.setTextSize(26);
+            none.setTextColor(TXT_SUB);
+            none.setGravity(Gravity.CENTER);
+            box.addView(none, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(PetPrefs.loadBitmap(this, id));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(78), dp(78));
+            ilp.gravity = Gravity.CENTER;
+            box.addView(iv, ilp);
+        }
+        cell.addView(box);
+        TextView nm = new TextView(this);
+        nm.setText(label);
+        nm.setTextSize(12);
+        nm.setGravity(Gravity.CENTER);
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
+        nm.setTextColor(selected ? BLUE : TXT_MAIN);
+        nm.setPadding(0, dp(6), 0, 0);
+        cell.addView(nm);
+        cell.setOnClickListener(v -> {
+            PetPrefs.setCurrentId(this, id);
+            PetService.sync(this);
+            showPetSettings();
+        });
+        if (imported) {
+            cell.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this).setTitle("删除宠物")
+                        .setMessage("删除导入的「" + label + "」？")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("删除", (d, w) -> {
+                            PetPrefs.deleteImported(this, id);
+                            if (id.equals(PetPrefs.currentId(this))) {
+                                PetPrefs.setCurrentId(this, PetPrefs.DEFAULT_ID);
+                            }
+                            PetService.sync(this);
+                            showPetSettings();
+                        }).show();
+                return true;
+            });
+        }
+        return cell;
+    }
+
+    private LinearLayout petGridRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        return row;
+    }
+
+    private void showPetSettings() {
+        currentTab = 6;
+        petSubPage = true; petWorkshopPage = false;
+        drawerEnabled = false;
+        settingsSubPage = false;
+        contentArea.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = column();
+        col.setPadding(dp(20), dp(26), dp(20), dp(30));
+        col.addView(petPageHeader("宠物", v -> showAppearance()));
+
+        // 选择网格
+        final String current = PetPrefs.currentId(this);
+        java.util.List<String[]> tiles = new java.util.ArrayList<>();
+        for (String[] b : PetPrefs.BUILTINS) tiles.add(new String[]{b[0], b[1], "0"});
+        for (String id : PetPrefs.importedIds(this)) tiles.add(new String[]{id, PetPrefs.name(this, id), "1"});
+        tiles.add(new String[]{PetPrefs.NONE, "不显示", "0"});
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int start = 0; start < tiles.size() + 1; start += 3) {
+            LinearLayout row = petGridRow();
+            for (int i = start; i < start + 3; i++) {
+                View cell;
+                if (i < tiles.size()) {
+                    String[] item = tiles.get(i);
+                    cell = petTile(item[0], item[1], current.equals(item[0]), "1".equals(item[2]));
+                } else if (i == tiles.size()) {
+                    cell = petImportTile();
+                } else {
+                    cell = new View(this);
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                row.addView(cell, lp);
+            }
+            grid.addView(row);
+        }
+        col.addView(grid, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView footer = new TextView(this);
+        footer.setText("导入你自己的像素宠物：一个 zip，里面是 pack.json 和序列帧 PNG。长按导入的宠物可以删除。");
+        footer.setTextSize(11);
+        footer.setTextColor(TXT_SUB);
+        footer.setPadding(dp(4), dp(10), dp(4), dp(14));
+        col.addView(footer);
+
+        col.addView(petActionCard("📖", "让 AI 做一只宠物", "把 GIF、表情包或主题转成宠物包", v ->
+                new AlertDialog.Builder(this).setTitle("制作宠物包")
+                        .setMessage("请使用 dsh-go 的宠物制作/导入流程生成 zip 宠物包，再回到这里点击「导入」。")
+                        .setPositiveButton("知道了", null).show()));
+
+        View spacer1 = new View(this); spacer1.setLayoutParams(new LinearLayout.LayoutParams(1, dp(12)));
+        col.addView(spacer1);
+        col.addView(petActionCard("▣", "创意工坊", "找别人做的宠物和伙伴", v -> showPetWorkshop()));
+
+        if (!PetPrefs.NONE.equals(current)) {
+            // 大小
+            col.addView(sectionLabel("大小"));
+            LinearLayout sizeCard = new LinearLayout(this);
+            sizeCard.setOrientation(LinearLayout.VERTICAL);
+            sizeCard.setBackground(roundRect(CARD, 16, 0));
+            sizeCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+            LinearLayout sizeRow = new LinearLayout(this);
+            sizeRow.setOrientation(LinearLayout.HORIZONTAL);
+            String[] names = {"小", "标准", "大", "自定义"};
+            String[] vals = {"small", "standard", "large", "custom"};
+            String curSize = getSharedPreferences("cfg", MODE_PRIVATE).getString("pet_size", "standard");
+            for (int i = 0; i < names.length; i++) {
+                final String v = vals[i];
+                TextView c = chip(names[i], curSize.equals(v));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                lp.setMargins(0, 0, dp(6), 0);
+                c.setLayoutParams(lp);
+                c.setOnClickListener(x -> {
+                    getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("pet_size", v).apply();
+                    PetService.sync(this);
+                    showPetSettings();
+                });
+                sizeRow.addView(c);
+            }
+            sizeCard.addView(sizeRow);
+            if ("custom".equals(curSize)) {
+                final TextView hv = new TextView(this);
+                final int[] h = {getSharedPreferences("cfg", MODE_PRIVATE).getInt("pet_custom_height", 72)};
+                hv.setText(h[0] + " dp");
+                hv.setTextColor(TXT_SUB); hv.setTextSize(12); hv.setPadding(0, dp(10), 0, 0);
+                sizeCard.addView(hv);
+                android.widget.SeekBar sb = new android.widget.SeekBar(this);
+                sb.setMax(120); sb.setProgress(Math.max(0, Math.min(120, h[0] - 40)));
+                sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                    @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) { hv.setText((p + 40) + " dp"); }
+                    @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+                    @Override public void onStopTrackingTouch(android.widget.SeekBar s) {
+                        getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("pet_custom_height", s.getProgress() + 40).apply();
+                        PetService.sync(MainActivity.this);
+                    }
+                });
+                sizeCard.addView(sb);
+            }
+            col.addView(sizeCard);
+
+            // 开关与显示设置
+            col.addView(sectionLabel("显示"));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(roundRect(CARD, 16, 0));
+            card.setPadding(dp(14), dp(8), dp(14), dp(8));
+            final SharedPreferences cf = getSharedPreferences("cfg", MODE_PRIVATE);
+            card.addView(petSwitchRow("安静模式", "只做动作，不冒气泡", cf.getBoolean("pet_quiet", false), false,
+                    (btn, on) -> cf.edit().putBoolean("pet_quiet", on).apply()));
+            card.addView(petSwitchRow("App 外显示", "", PetPrefs.overlayEnabled(this), false,
+                    (btn, on) -> {
+                        cf.edit().putBoolean("pet_overlay", on).apply();
+                        if (on && !android.provider.Settings.canDrawOverlays(this)) requestOverlayPermission();
+                        else PetService.sync(this);
+                    }));
+            // 显示时机
+            LinearLayout timingRow = new LinearLayout(this);
+            timingRow.setOrientation(LinearLayout.HORIZONTAL);
+            timingRow.setGravity(Gravity.CENTER_VERTICAL);
+            timingRow.setPadding(0, dp(10), 0, dp(10));
+            TextView tt = new TextView(this); tt.setText("显示时机"); tt.setTextSize(14); tt.setTextColor(TXT_MAIN);
+            timingRow.addView(tt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final String[] tmNames = {"有事时显示", "一直显示"};
+            final String[] tmVals = {"active", "always"};
+            String curT = cf.getString("pet_timing", "always");
+            for (int i = 0; i < 2; i++) {
+                final String v = tmVals[i];
+                TextView c = chip(tmNames[i], curT.equals(v));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), dp(34));
+                lp.setMargins(dp(4), 0, 0, 0);
+                c.setLayoutParams(lp);
+                c.setTextSize(11);
+                c.setOnClickListener(x -> {
+                    cf.edit().putString("pet_timing", v).apply();
+                    PetService.sync(this); showPetSettings();
+                });
+                timingRow.addView(c);
+            }
+            card.addView(timingRow);
+            card.addView(petSwitchRow("闲着时变淡", "没事时宠物会淡一些，少挡屏幕", cf.getBoolean("pet_fade", true), false,
+                    (btn, on) -> {
+                        cf.edit().putBoolean("pet_fade", on).apply();
+                        PetService.sync(this);
+                    }));
+            TextView overlayMode = new TextView(this);
+            overlayMode.setText("悬浮窗里显示：像素宠物");
+            overlayMode.setTextSize(13);
+            overlayMode.setTextColor(TXT_SUB);
+            overlayMode.setPadding(0, dp(10), 0, dp(12));
+            card.addView(overlayMode);
+            col.addView(card);
+        }
+        if (PetPrefs.overlayEnabled(this) && !android.provider.Settings.canDrawOverlays(this)) {
+            col.addView(petActionCard("⚠", "悬浮窗权限未开启", "点击授权后才能在其他应用上显示桌宠", v -> requestOverlayPermission()));
+        }
+
+        sv.addView(col);
+        contentArea.addView(sv, fullParams());
+    }
+
+    private View petImportTile() {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(4), dp(4), dp(4), dp(4));
+        FrameLayout box = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12)); bg.setColor(CARD); bg.setStroke(dp(1), STROKE);
+        box.setBackground(bg);
+        box.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)));
+        TextView plus = new TextView(this);
+        plus.setText("+"); plus.setTextSize(30); plus.setTextColor(TXT_SUB); plus.setGravity(Gravity.CENTER);
+        box.addView(plus, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        cell.addView(box);
+        TextView nm = new TextView(this); nm.setText("导入"); nm.setTextSize(12); nm.setGravity(Gravity.CENTER);
+        nm.setTextColor(TXT_SUB); nm.setPadding(0, dp(6), 0, 0);
+        cell.addView(nm);
+        cell.setOnClickListener(v -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/zip");
+                startActivityForResult(i, REQ_PET_IMPORT);
+            } catch (Exception e) { toast("打不开文件选择器"); }
+        });
+        return cell;
+    }
+
+    private interface PetSwitchCallback { void onChanged(android.widget.Switch sw, boolean on); }
+
+    private View petSwitchRow(String title, String sub, boolean checked, boolean half, PetSwitchCallback cb) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        LinearLayout left = column();
+        TextView t = new TextView(this); t.setText(title); t.setTextSize(14); t.setTextColor(TXT_MAIN);
+        left.addView(t);
+        if (sub != null && !sub.isEmpty()) {
+            TextView st = new TextView(this); st.setText(sub); st.setTextSize(11); st.setTextColor(TXT_SUB);
+            st.setPadding(0, dp(3), 0, 0); left.addView(st);
+        }
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setChecked(checked);
+        try { sw.setThumbTintList(android.content.res.ColorStateList.valueOf(BLUE)); } catch (Throwable ignored) {}
+        sw.setOnCheckedChangeListener((b, on) -> cb.onChanged(sw, on));
+        row.addView(sw);
+        return row;
+    }
+
+    private void requestOverlayPermission() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+            toast("请允许「智慧校园」显示在其他应用上层");
+        } catch (Exception e) { toast("请到系统设置中开启悬浮窗权限"); }
+    }
+
+    private void showPetWorkshop() {
+        currentTab = 6;
+        petWorkshopPage = true; petSubPage = false;
+        drawerEnabled = false;
+        contentArea.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = column();
+        col.setPadding(dp(20), dp(26), dp(20), dp(30));
+        col.addView(petPageHeader("创意工坊", v -> showPetSettings()));
+
+        TextView sub = new TextView(this);
+        sub.setText("大家做的主题、宠物和伙伴，挑喜欢的装上");
+        sub.setTextSize(13); sub.setTextColor(TXT_SUB); sub.setPadding(0, dp(12), 0, dp(10));
+        col.addView(sub);
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        String[] tn = {"发现", "已安装", "我的投稿"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            TextView c = chip(tn[i], workshopTab == i);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+            lp.setMargins(0, 0, dp(6), 0);
+            c.setLayoutParams(lp);
+            c.setOnClickListener(v -> { workshopTab = idx; showPetWorkshop(); });
+            tabs.addView(c);
+        }
+        col.addView(tabs);
+
+        if (workshopTab == 0) {
+            LinearLayout searchRow = new LinearLayout(this);
+            searchRow.setOrientation(LinearLayout.HORIZONTAL);
+            searchRow.setPadding(0, dp(12), 0, dp(6));
+            final EditText search = new EditText(this);
+            search.setHint("搜索作品、作者或标签");
+            search.setText(workshopQuery);
+            search.setTextSize(13); search.setSingleLine(true);
+            search.setBackground(roundRect(CARD, 12, 0));
+            search.setPadding(dp(12), dp(8), dp(12), dp(8));
+            searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(42), 1f));
+            Button go = primary("搜索");
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(72), dp(42));
+            glp.setMargins(dp(8), 0, 0, 0);
+            go.setLayoutParams(glp);
+            go.setOnClickListener(v -> { workshopQuery = search.getText().toString().trim(); showPetWorkshop(); });
+            searchRow.addView(go);
+            col.addView(searchRow);
+            if (!workshopLoaded && !workshopLoading) {
+                workshopLoading = true;
+                TextView load = new TextView(this); load.setText("正在读取创意工坊…"); load.setTextColor(TXT_SUB); load.setTextSize(13);
+                col.addView(load);
+                new Thread(() -> {
+                    final java.util.List<PetWorkshop.Entry> list;
+                    final String err;
+                    try { list = PetWorkshop.fetchPets(); err = null; }
+                    catch (Throwable e) { postUi(() -> { workshopLoading = false; toast("创意工坊读取失败：" + e.getMessage()); showPetWorkshop(); }); return; }
+                    postUi(() -> { workshopEntries = list; workshopLoaded = true; workshopLoading = false; showPetWorkshop(); });
+                }).start();
+            } else if (workshopLoaded) {
+                String q = workshopQuery.toLowerCase(java.util.Locale.ROOT);
+                int shown = 0;
+                for (PetWorkshop.Entry e : workshopEntries) {
+                    if (!q.isEmpty()) {
+                        boolean hit = (e.title + " " + e.author + " " + e.tags).toLowerCase(java.util.Locale.ROOT).contains(q);
+                        if (!hit) continue;
+                    }
+                    col.addView(workshopCard(e));
+                    if (++shown >= 40) break;
+                }
+                if (shown == 0) {
+                    TextView empty = new TextView(this); empty.setText("没有找到匹配的宠物"); empty.setTextColor(TXT_SUB);
+                    empty.setPadding(0, dp(20), 0, dp(20)); col.addView(empty);
+                }
+            }
+        } else if (workshopTab == 1) {
+            java.util.List<String> ids = PetPrefs.importedIds(this);
+            TextView info = new TextView(this); info.setTextSize(13); info.setTextColor(TXT_SUB);
+            info.setText("已安装的导入宠物：" + ids.size()); info.setPadding(0, dp(12), 0, dp(8));
+            col.addView(info);
+            for (String id : ids) {
+                final String pid = id;
+                LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12), dp(10), dp(12), dp(10)); row.setBackground(roundRect(CARD, 12, 0));
+                TextView nm = new TextView(this); nm.setText(PetPrefs.name(this, pid)); nm.setTextColor(TXT_MAIN); nm.setTextSize(14);
+                row.addView(nm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                row.setOnClickListener(v -> { PetPrefs.setCurrentId(this, pid); PetService.sync(this); showPetWorkshop(); });
+                row.setOnLongClickListener(v -> {
+                    new AlertDialog.Builder(this).setTitle("删除宠物").setMessage("删除导入的「" + PetPrefs.name(this, pid) + "」？")
+                            .setNegativeButton("取消", null).setPositiveButton("删除", (d, w) -> {
+                                PetPrefs.deleteImported(this, pid);
+                                if (pid.equals(PetPrefs.currentId(this))) PetPrefs.setCurrentId(this, PetPrefs.DEFAULT_ID);
+                                PetService.sync(this); showPetWorkshop();
+                            }).show();
+                    return true;
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, dp(4), 0, dp(4)); row.setLayoutParams(lp);
+                col.addView(row);
+            }
+        } else {
+            TextView msg = new TextView(this);
+            msg.setText("我的投稿：继续使用 dsh-go 创意工坊的投稿接口与账号。当前客户端先支持浏览、下载、安装和已安装管理。");
+            msg.setTextSize(13); msg.setTextColor(TXT_SUB); msg.setPadding(0, dp(20), 0, dp(20));
+            col.addView(msg);
+        }
+        sv.addView(col);
+        contentArea.addView(sv, fullParams());
+    }
+
+    private View workshopCard(final PetWorkshop.Entry e) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setBackground(roundRect(CARD, 14, 0));
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(72)));
+        card.addView(iv);
+        if (e.previewPath != null && !e.previewPath.isEmpty()) {
+            new Thread(() -> {
+                final android.graphics.Bitmap b = PetWorkshop.loadPreview(e.previewPath);
+                postUi(() -> { if (b != null) iv.setImageBitmap(b); });
+            }).start();
+        }
+        LinearLayout texts = new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(10), 0, 0, 0);
+        TextView title = new TextView(this); title.setText(e.title); title.setTextSize(14); title.setTextColor(TXT_MAIN);
+        title.setTypeface(Typeface.DEFAULT_BOLD); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(title);
+        TextView meta = new TextView(this);
+        meta.setText((e.author == null || e.author.isEmpty() ? "佚名" : e.author) + " · 像素宠物" + (e.size > 0 ? " · " + (e.size / 1024) + "KB" : ""));
+        meta.setTextSize(11); meta.setTextColor(TXT_SUB); meta.setPadding(0, dp(3), 0, 0);
+        texts.addView(meta);
+        card.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button install = primary("安装");
+        install.setTextSize(12);
+        install.setLayoutParams(new LinearLayout.LayoutParams(dp(64), dp(36)));
+        install.setOnClickListener(v -> {
+            install.setEnabled(false); install.setText("…");
+            new Thread(() -> {
+                try {
+                    final String id = PetWorkshop.downloadAndInstall(this, e);
+                    postUi(() -> { PetPrefs.setCurrentId(this, id); PetService.sync(this); toast("已安装：" + e.title); workshopTab = 1; showPetWorkshop(); });
+                } catch (Throwable ex) {
+                    postUi(() -> { install.setEnabled(true); install.setText("安装"); toast("安装失败：" + ex.getMessage()); });
+                }
+            }).start();
+        });
+        card.addView(install);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(5), 0, dp(5)); card.setLayoutParams(lp);
+        return card;
+    }
+
+    private void importPetZip(final android.net.Uri uri) {
+        new Thread(() -> {
+            try {
+                java.io.InputStream in = getContentResolver().openInputStream(uri);
+                final String id = PetPrefs.importZip(this, in);
+                if (in != null) in.close();
+                postUi(() -> { PetPrefs.setCurrentId(this, id); PetService.sync(this); toast("宠物导入成功：" + PetPrefs.name(this, id)); showPetSettings(); });
+            } catch (Throwable e) {
+                postUi(() -> toast("导入失败：" + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void handlePetIntent(Intent it) {
+        if (it == null) return;
+        if ("com.ylzy.autosign.PET_NAV".equals(it.getAction())) {
+            pendingPetTab = it.getIntExtra("pet_tab", 0);
+            it.setAction(null);
+            setIntent(it);
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handlePetIntent(intent);
+        if (pendingPetTab >= 0 && currentTab >= 0) applyPendingPetTab();
+    }
+
+    private void applyPendingPetTab() {
+        if (pendingPetTab < 0 || currentTab < 0) return;
+        int tab = pendingPetTab; pendingPetTab = -1;
+        closeDrawer();
+        if (currentTab == tab) currentTab = -1;
+        switchTab(tab);
     }
 
     private TextView sectionLabel(String t) {
@@ -2188,6 +2794,11 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_SCAN && resultCode == RESULT_OK && data != null) {
             String txt = data.getStringExtra(ScanActivity.EXTRA_RESULT);
             handleScanText(txt);
+        }
+
+        // 宠物包导入
+        if (requestCode == REQ_PET_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            importPetZip(data.getData());
         }
 
         // 学习通网页里的文件选择 / 拍照上传
@@ -5054,6 +5665,9 @@ public class MainActivity extends Activity {
             cxBack.pop().run();
             return;
         }
+        // 宠物创意工坊 → 宠物页；宠物页 → 个性化
+        if (petWorkshopPage) { showPetSettings(); return; }
+        if (petSubPage) { showAppearance(); return; }
         // 设置子页（关于 / 外观）→ 回设置
         if (settingsSubPage) {
             showSettings();
