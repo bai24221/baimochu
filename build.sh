@@ -38,7 +38,7 @@ $Q $BT/aapt2 link -o build/base.apk -I $PLAT \
 
 echo "[2.5/6] 编译 Kotlin（dsh-go 桌宠源码）"
 KOTLINC=/root/workspace/tools/kotlin/kotlinc/bin/kotlinc
-$KOTLINC kotlin/PetWheelGeometry.kt kotlin/PetMenuView.kt kotlin/Support.kt kotlin/PetDshMenu.kt \
+$KOTLINC kotlin/*.kt \
   -cp "$PLAT" -d build/classes 2>&1 | grep -vE 'warning:|^\s*\^|^\s*$' || true
 
 echo "[3/6] 编译 Java"
