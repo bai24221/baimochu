@@ -36,8 +36,13 @@ $Q $BT/aapt2 link -o build/base.apk -I $PLAT \
   -A assets --manifest AndroidManifest.xml -R build/res.zip \
   --java build/gen --min-sdk-version 24 --target-sdk-version 34 --auto-add-overlay
 
+echo "[2.5/6] 编译 Kotlin（dsh-go 桌宠源码）"
+KOTLINC=/root/workspace/tools/kotlin/kotlinc/bin/kotlinc
+$KOTLINC kotlin/PetWheelGeometry.kt kotlin/PetMenuView.kt kotlin/Support.kt kotlin/PetDshMenu.kt \
+  -cp "$PLAT" -d build/classes 2>&1 | grep -vE 'warning:|^\s*\^|^\s*$' || true
+
 echo "[3/6] 编译 Java"
-CP="$PLAT:$(ls libs/*.jar 2>/dev/null | tr '\n' ':')"
+CP="$PLAT:build/classes:$(ls libs/*.jar 2>/dev/null | tr '\n' ':')"
 if ! javac -source 8 -target 8 -classpath "$CP" -encoding UTF-8 \
   -d build/classes $(find src build/gen -name '*.java') > build/javac.log 2>&1; then
   cat build/javac.log
