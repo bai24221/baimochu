@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
             Color.parseColor("#F472B6"),   // 粉
     };
 
+    public static volatile boolean foreground = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private boolean uiAlive() {
@@ -202,11 +203,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         PetService.sync(this);
         if (pendingPetTab >= 0 && currentTab >= 0) postUi(this::applyPendingPetTab);
         root.postDelayed(() -> {
             for (TextView tv : marqueeViews) { tv.setSelected(false); tv.setSelected(true); }
         }, 200);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        foreground = false;
+        PetService.sync(this);
     }
 
     @Override
