@@ -42,7 +42,7 @@ $KOTLINC kotlin/*.kt \
   -cp "$PLAT" -d build/classes 2>&1 | grep -vE 'warning:|^\s*\^|^\s*$' || true
 
 echo "[3/6] 编译 Java"
-CP="$PLAT:build/classes:$(ls libs/*.jar 2>/dev/null | tr '\n' ':')"
+CP="$PLAT:$PWD/build/classes:$(ls libs/*.jar 2>/dev/null | tr '\n' ':')"
 if ! javac -source 8 -target 8 -classpath "$CP" -encoding UTF-8 \
   -d build/classes $(find src build/gen -name '*.java') > build/javac.log 2>&1; then
   cat build/javac.log
