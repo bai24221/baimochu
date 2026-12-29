@@ -1461,7 +1461,18 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             ImageView iv = new ImageView(this);
-            iv.setImageBitmap(PetPrefs.loadBitmap(this, id));
+            int fc = PetPrefs.animFrameCount(this, id);
+            if (fc > 1) {
+                android.graphics.drawable.AnimationDrawable ad = new android.graphics.drawable.AnimationDrawable();
+                for (int fi = 0; fi < fc; fi++) {
+                    android.graphics.Bitmap fb = PetPrefs.animFrame(this, id, fi);
+                    if (fb != null) ad.addFrame(new android.graphics.drawable.BitmapDrawable(getResources(), fb), 170);
+                }
+                if (ad.getNumberOfFrames() > 0) {
+                    iv.setImageDrawable(ad);
+                    ad.start();
+                } else iv.setImageBitmap(PetPrefs.loadBitmap(this, id));
+            } else iv.setImageBitmap(PetPrefs.loadBitmap(this, id));
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(78), dp(78));
             ilp.gravity = Gravity.CENTER;
