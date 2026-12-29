@@ -19,7 +19,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
-import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
@@ -45,6 +44,8 @@ public class PetService extends Service {
     private WindowManager.LayoutParams petLp;
     private final List<RectF> hitRects = new ArrayList<>();
     private final List<Integer> hitTabs = new ArrayList<>();
+    private final List<TextView> menuButtons = new ArrayList<>();
+    private int menuSelected = -1;
     private boolean menuVisible = false;
     private int petSize;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -132,7 +133,7 @@ public class PetService extends Service {
 
     private void hideMenu() {
         menuVisible = false;
-        hitRects.clear(); hitTabs.clear();
+        hitRects.clear(); hitTabs.clear(); menuButtons.clear(); menuSelected = -1;
         if (menuRoot != null) { try { wm.removeView(menuRoot); } catch (Throwable ignored) {} menuRoot = null; }
     }
 
@@ -178,6 +179,12 @@ public class PetService extends Service {
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         float dx = ev.getRawX() - downRawX, dy = ev.getRawY() - downRawY;
+                        if (menuVisible && longFired) {
+                            // dsh-go: 长按后手指在扇形菜单上滑动选择，桌宠不移动
+                            if (Math.hypot(dx, dy) > dp(7)) moved = true;
+                            updateMenuSelection(ev.getRawX(), ev.getRawY());
+                            return true;
+                        }
                         if (Math.hypot(dx, dy) > dp(7)) {
                             moved = true; main.removeCallbacks(longPress);
                             petLp.x = Math.round(startX + dx);
@@ -188,12 +195,13 @@ public class PetService extends Service {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         main.removeCallbacks(longPress);
-                        if (menuVisible && (moved || longFired)) {
-                            if (moved) {
-                                int cx = petLp.x + petSize / 2, cy = petLp.y + petSize / 2;
-                                int target = hitTarget(cx, cy);
+                        if (menuVisible && longFired) {
+                            if (menuSelected >= 0 && menuSelected < hitTabs.size()) {
+                                int target = hitTabs.get(menuSelected);
                                 hideMenu();
-                                if (target >= 0) { openTab(target); }
+                                openTab(target);
+                            } else if (moved) {
+                                hideMenu();
                             }
                         } else if (!moved && !longFired && ev.getActionMasked() == MotionEvent.ACTION_UP) {
                             poke();
@@ -212,6 +220,26 @@ public class PetService extends Service {
         if (petLp == null) return;
         getSharedPreferences("cfg", MODE_PRIVATE).edit()
                 .putInt("pet_x", petLp.x).putInt("pet_y", petLp.y).apply();
+    }
+
+    private void updateMenuSelection(float rawX, float rawY) {
+        int sel = -1;
+        for (int i = 0; i < hitRects.size(); i++) {
+            if (hitRects.get(i).contains(rawX, rawY)) { sel = i; break; }
+        }
+        int old = menuSelected;
+        menuSelected = sel;
+        if (sel >= 0 && sel != old) {
+            try { if (petView != null) petView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); } catch (Throwable ignored) {}
+        }
+        int btnIdx = sel >= 0 ? sel / 2 : -1;
+        for (int i = 0; i < menuButtons.size(); i++) {
+            TextView b = menuButtons.get(i);
+            boolean on = btnIdx == i;
+            b.setScaleX(on ? 1.22f : 1f);
+            b.setScaleY(on ? 1.22f : 1f);
+            b.setAlpha(on ? 1f : 0.9f);
+        }
     }
 
     private int hitTarget(int cx, int cy) {
@@ -285,6 +313,7 @@ public class PetService extends Service {
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(btn), Math.round(btn));
             lp.leftMargin = Math.round(bx - btn / 2f); lp.topMargin = Math.round(by - btn / 2f);
             menuRoot.addView(tv, lp);
+            menuButtons.add(tv);
             RectF hit = new RectF(bx - btn / 2f - dp(12), by - btn / 2f - dp(12), bx + btn / 2f + dp(12), by + btn / 2f + dp(12));
             hitRects.add(hit); hitTabs.add(tabs[i]);
             // 标签在按钮外侧
