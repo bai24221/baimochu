@@ -1,9 +1,9 @@
 {
-  "versionCode": 228,
-  "versionName": "3.0.21",
+  "versionCode": 230,
+  "versionName": "3.0.22",
   "size": "1795 KB",
-  "sha256": "e1c66d47685c7462e557f058044956acbef494506119ec1af37828e38a8e9fd3",
+  "sha256": "8ec0735160b0775c4af9f07e5ac89c18ebdac240d3f40ee59c7b7365f1f99f99",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "宠物设置页预览也播放序列帧动画"
+  "notes": "删除宠物页授权说明行；长按菜单按 dsh-go 滑动选择方式处理，点按只做桌宠反应不跳首页"
 }
