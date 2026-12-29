@@ -1,9 +1,9 @@
 {
-  "versionCode": 230,
-  "versionName": "3.0.22",
-  "size": "1795 KB",
-  "sha256": "8ec0735160b0775c4af9f07e5ac89c18ebdac240d3f40ee59c7b7365f1f99f99",
+  "versionCode": 231,
+  "versionName": "3.0.23",
+  "size": "2451 KB",
+  "sha256": "7a5c29b12a56c1efcc6e48a98f77c2c016b9d5fbf7404105b70043157e2b47c3",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "删除宠物页授权说明行；长按菜单按 dsh-go 滑动选择方式处理，点按只做桌宠反应不跳首页"
+  "notes": "点按桌宠改为播放 dsh-go 宠物包中的反应动画帧（react/poke/tap 等），不再跳转首页"
 }
