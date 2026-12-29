@@ -1,9 +1,9 @@
 {
-  "versionCode": 226,
-  "versionName": "3.0.19",
-  "size": "922 KB",
-  "sha256": "77297b6d5bea44d3fac855a6e638c25b5338e8efd60bc917f572c35fe7d56a5a",
+  "versionCode": 227,
+  "versionName": "3.0.20",
+  "size": "1795 KB",
+  "sha256": "99349261982c0c6f5d22736ddba99d4819be63210552bbe30fef398f87414030",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "参考 dsh-go 完善宠物选择页与创意工坊：使用工坊真实宠物预览，补全工坊投稿入口/分类/标签/刷新"
+  "notes": "桌宠改为播放宠物包序列帧动画；点按桌宠不再跳首页；长按菜单改为 dsh-go 风格扇形图标+外侧文字与径向雾化背景；构建脚本不再吞掉编译错误"
 }
