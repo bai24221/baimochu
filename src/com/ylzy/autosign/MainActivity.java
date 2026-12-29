@@ -1548,7 +1548,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView footer = new TextView(this);
-        footer.setText("导入你自己的像素宠物：一个 zip，里面是 pack.json 和序列帧 PNG。长按导入的宠物可以删除。");
+        footer.setText("hw2948911-cmd · LicenseRef-Author-Permission\n导入你自己的像素宠物：一个 zip，里面是 pack.json 和序列帧 PNG。长按导入的宠物可以删除。");
         footer.setTextSize(11);
         footer.setTextColor(TXT_SUB);
         footer.setPadding(dp(4), dp(10), dp(4), dp(14));
@@ -1736,12 +1736,34 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout col = column();
         col.setPadding(dp(20), dp(26), dp(20), dp(30));
-        col.addView(petPageHeader("创意工坊", v -> showPetSettings()));
+        LinearLayout whead = petPageHeader("创意工坊", v -> showPetSettings());
+        TextView refresh = new TextView(this);
+        refresh.setText("↻");
+        refresh.setTextSize(24);
+        refresh.setTextColor(TXT_MAIN);
+        refresh.setGravity(Gravity.CENTER);
+        refresh.setBackground(roundRect(CARD, 20, 0));
+        refresh.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+        refresh.setOnClickListener(v -> { workshopLoaded = false; showPetWorkshop(); });
+        whead.addView(refresh);
+        col.addView(whead);
 
         TextView sub = new TextView(this);
         sub.setText("大家做的主题、宠物和伙伴，挑喜欢的装上");
         sub.setTextSize(13); sub.setTextColor(TXT_SUB); sub.setPadding(0, dp(12), 0, dp(10));
         col.addView(sub);
+
+        LinearLayout pubRow = new LinearLayout(this);
+        pubRow.setOrientation(LinearLayout.HORIZONTAL);
+        pubRow.setGravity(Gravity.END);
+        TextView pub = new TextView(this);
+        pub.setText("＋ 投稿");
+        pub.setTextSize(13);
+        pub.setTextColor(BLUE);
+        pub.setPadding(dp(8), dp(4), dp(8), dp(8));
+        pub.setOnClickListener(v -> toast("投稿请继续使用 dsh-go 创意工坊账号与接口"));
+        pubRow.addView(pub);
+        col.addView(pubRow);
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -1756,6 +1778,24 @@ public class MainActivity extends Activity {
             tabs.addView(c);
         }
         col.addView(tabs);
+
+        LinearLayout catRow = new LinearLayout(this);
+        catRow.setOrientation(LinearLayout.HORIZONTAL);
+        catRow.setPadding(0, dp(10), 0, 0);
+        String[] cats = {"全部", "像素宠物", "伙伴", "主题"};
+        for (int i = 0; i < cats.length; i++) {
+            TextView c = chip(cats[i], i == 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+            lp.setMargins(0, 0, dp(5), 0);
+            c.setTextSize(11);
+            c.setLayoutParams(lp);
+            catRow.addView(c);
+        }
+        col.addView(catRow);
+        TextView tags = new TextView(this);
+        tags.setText("#像素  #可爱  #绝区零  #AI娘  #Dsh-go");
+        tags.setTextSize(11); tags.setTextColor(TXT_SUB); tags.setPadding(0, dp(10), 0, dp(4));
+        col.addView(tags);
 
         if (workshopTab == 0) {
             LinearLayout searchRow = new LinearLayout(this);
