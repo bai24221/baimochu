@@ -8,6 +8,10 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
@@ -15,12 +19,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -42,6 +48,18 @@ public class PetService extends Service {
     private boolean menuVisible = false;
     private int petSize;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final java.util.List<Bitmap> frames = new ArrayList<>();
+    private int frameIndex = 0;
+    private final Handler animHandler = new Handler(Looper.getMainLooper());
+    private final Runnable animTick = new Runnable() {
+        @Override public void run() {
+            if (petView != null && frames.size() > 1) {
+                frameIndex = (frameIndex + 1) % frames.size();
+                petView.setImageBitmap(frames.get(frameIndex));
+                animHandler.postDelayed(this, 170);
+            }
+        }
+    };
     private float downRawX, downRawY;
     private int startX, startY;
     private boolean moved, longFired;
@@ -106,6 +124,8 @@ public class PetService extends Service {
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
 
     private void removePet() {
+        animHandler.removeCallbacks(animTick);
+        frames.clear(); frameIndex = 0;
         if (petView != null) { try { wm.removeView(petView); } catch (Throwable ignored) {} petView = null; }
         hideMenu();
     }
@@ -118,8 +138,18 @@ public class PetService extends Service {
 
     private void showPet() {
         removePet();
-        final Bitmap bmp = PetPrefs.loadBitmap(this, PetPrefs.currentId(this));
-        if (bmp == null) return;
+        String petId = PetPrefs.currentId(this);
+        int count = PetPrefs.animFrameCount(this, petId);
+        for (int i = 0; i < count; i++) {
+            Bitmap fb = PetPrefs.animFrame(this, petId, i);
+            if (fb != null) frames.add(fb);
+        }
+        if (frames.isEmpty()) {
+            Bitmap bmp = PetPrefs.loadBitmap(this, petId);
+            if (bmp == null) return;
+            frames.add(bmp);
+        }
+        final Bitmap bmp = frames.get(0);
         petSize = Math.round(dp(PetPrefs.bodyHeightDp(this)));
         petView = new ImageView(this);
         petView.setImageBitmap(bmp);
@@ -166,7 +196,7 @@ public class PetService extends Service {
                                 if (target >= 0) { openTab(target); }
                             }
                         } else if (!moved && !longFired && ev.getActionMasked() == MotionEvent.ACTION_UP) {
-                            openTab(0);
+                            poke();
                         }
                         savePos();
                         return true;
@@ -175,6 +205,7 @@ public class PetService extends Service {
             }
         });
         try { wm.addView(petView, petLp); } catch (Throwable ignored) { petView = null; }
+        if (frames.size() > 1) animHandler.postDelayed(animTick, 170);
     }
 
     private void savePos() {
@@ -192,9 +223,19 @@ public class PetService extends Service {
         return -1;
     }
 
+    private void poke() {
+        if (petView == null) return;
+        petView.animate().cancel();
+        petView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(90)
+                .withEndAction(() -> {
+                    if (petView != null) petView.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+                }).start();
+    }
+
     private void showMenu() {
         if (menuVisible || petLp == null) return;
         hideMenu();
+        final String[] icons = {"🏠", "📅", "📚", "📦", "⚡", "⚙"};
         final String[] labels = {"首页", "课表", "学习通", "快递", "电费", "设置"};
         final int[] tabs = {0, 1, 2, 3, 5, 4};
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -209,28 +250,57 @@ public class PetService extends Service {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         mlp.gravity = Gravity.TOP | Gravity.START;
-        int cx = petLp.x + petSize / 2, cy = petLp.y + petSize / 2;
-        int btn = Math.round(dp(64));
-        float radius = dp(118);
+        final int cx = petLp.x + petSize / 2, cy = petLp.y + petSize / 2;
+        final float btn = dp(56);
+        final float radius = Math.max(dp(118), labels.length * dp(62) / 3.14159f);
+        final float mistR = radius + dp(170);
+        final boolean fanRight = cx < dm.widthPixels / 2;
+        final float dir = fanRight ? 1f : -1f;
+        // dsh-go 的径向雾化背景
+        View mist = new View(this) {
+            @Override protected void onDraw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setShader(new RadialGradient(cx, cy, mistR,
+                        new int[]{0x00000000, 0x00000000, 0x99252A35, 0x99252A35, 0x00000000},
+                        new float[]{0f, 0.18f, 0.34f, 0.74f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawCircle(cx, cy, mistR, p);
+            }
+        };
+        menuRoot.addView(mist, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         for (int i = 0; i < labels.length; i++) {
-            double ang = Math.toRadians(-90 + i * 60);
-            int bx = Math.round(cx + (float) (Math.cos(ang) * radius) - btn / 2f);
-            int by = Math.round(cy + (float) (Math.sin(ang) * radius) - btn / 2f);
+            double ang = -Math.PI / 2 + (i + 0.5) * Math.PI / labels.length;
+            float bx = cx + dir * radius * (float) Math.cos(ang);
+            float by = cy + radius * (float) Math.sin(ang);
             TextView tv = new TextView(this);
-            tv.setText(labels[i]);
-            tv.setTextSize(12);
-            tv.setTextColor(Color.parseColor("#1F2937"));
+            tv.setText(icons[i]);
+            tv.setTextSize(22);
             tv.setGravity(Gravity.CENTER);
-            tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            tv.setElevation(dp(8));
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(Color.WHITE);
+            bg.setStroke(Math.max(1, Math.round(dp(1))), 0x33FFFFFF);
             tv.setBackground(bg);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(btn, btn);
-            lp.leftMargin = bx; lp.topMargin = by;
+            tv.setElevation(dp(8));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(btn), Math.round(btn));
+            lp.leftMargin = Math.round(bx - btn / 2f); lp.topMargin = Math.round(by - btn / 2f);
             menuRoot.addView(tv, lp);
-            hitRects.add(new RectF(bx, by, bx + btn, by + btn));
+            RectF hit = new RectF(bx - btn / 2f - dp(12), by - btn / 2f - dp(12), bx + btn / 2f + dp(12), by + btn / 2f + dp(12));
+            hitRects.add(hit); hitTabs.add(tabs[i]);
+            // 标签在按钮外侧
+            TextView lab = new TextView(this);
+            lab.setText(labels[i]);
+            lab.setTextSize(12.5f);
+            lab.setTextColor(Color.WHITE);
+            lab.setShadowLayer(dp(3), 0, dp(1), 0xAA000000);
+            lab.setGravity(Gravity.CENTER);
+            float lx = cx + dir * (radius + btn / 2f + dp(28)) * (float) Math.cos(ang);
+            float ly = cy + (radius + btn / 2f + dp(28)) * (float) Math.sin(ang);
+            FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.leftMargin = Math.round(lx - dp(34)); llp.topMargin = Math.round(ly - dp(12));
+            menuRoot.addView(lab, llp);
+            hitRects.add(new RectF(lx - dp(40), ly - dp(16), lx + dp(40), ly + dp(16)));
             hitTabs.add(tabs[i]);
         }
         try {
