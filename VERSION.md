@@ -128,3 +128,4 @@
 | 3.0.24 | 232 | 接入 Kotlin 编译器，直接使用 dsh-go 原版 PetMenuView/PetWheelGeometry 菜单源码（仅替换智慧校园功能图标/动作） |
 | 3.0.25 | 233 | 继续搬入 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames 源码与完整宠物包资源，Kotlin 编译通过 |
 | 3.0.26 | 234 | 桌宠运行层改用 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames，Kotlin 包装器 DshPetWidget 接入悬浮窗与菜单滑动选择 |
+| 3.0.27 | 235 | 补全桌宠贴边吸附、闲置变淡、自动半藏/唤醒、显示时机前后台切换；保持 dsh-go 原版 PetView/PetSprites/PetMenuView 源码 |
