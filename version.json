@@ -1,9 +1,9 @@
 {
-  "versionCode": 227,
-  "versionName": "3.0.20",
+  "versionCode": 228,
+  "versionName": "3.0.21",
   "size": "1795 KB",
-  "sha256": "99349261982c0c6f5d22736ddba99d4819be63210552bbe30fef398f87414030",
+  "sha256": "e1c66d47685c7462e557f058044956acbef494506119ec1af37828e38a8e9fd3",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "桌宠改为播放宠物包序列帧动画；点按桌宠不再跳首页；长按菜单改为 dsh-go 风格扇形图标+外侧文字与径向雾化背景；构建脚本不再吞掉编译错误"
+  "notes": "宠物设置页预览也播放序列帧动画"
 }
