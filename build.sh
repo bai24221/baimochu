@@ -38,8 +38,13 @@ $Q $BT/aapt2 link -o build/base.apk -I $PLAT \
 
 echo "[3/6] 编译 Java"
 CP="$PLAT:$(ls libs/*.jar 2>/dev/null | tr '\n' ':')"
-javac -source 8 -target 8 -classpath "$CP" -encoding UTF-8 \
-  -d build/classes $(find src build/gen -name '*.java') 2>&1 | grep -vE 'bootstrap class path|deprecat|unchecked|Note:' || true
+if ! javac -source 8 -target 8 -classpath "$CP" -encoding UTF-8 \
+  -d build/classes $(find src build/gen -name '*.java') > build/javac.log 2>&1; then
+  cat build/javac.log
+  echo 'Java 编译失败' >&2
+  exit 1
+fi
+grep -vE 'bootstrap class path|deprecat|unchecked|Note:' build/javac.log || true
 test -f build/classes/com/ylzy/autosign/MainActivity.class || { echo 'Java 编译失败'; exit 1; }
 
 echo "[4/6] dex"
