@@ -61,6 +61,24 @@ public class PetService extends Service {
             }
         }
     };
+    private final java.util.List<Bitmap> reactionFrames = new ArrayList<>();
+    private int reactionIndex = 0;
+    private boolean reactionPlaying = false;
+    private final Runnable reactionTick = new Runnable() {
+        @Override public void run() {
+            if (!reactionPlaying) return;
+            reactionIndex++;
+            if (reactionIndex < reactionFrames.size() && petView != null) {
+                petView.setImageBitmap(reactionFrames.get(reactionIndex));
+                animHandler.postDelayed(this, 120);
+            } else {
+                reactionPlaying = false;
+                reactionIndex = 0;
+                if (petView != null && !frames.isEmpty()) petView.setImageBitmap(frames.get(frameIndex));
+                if (frames.size() > 1) animHandler.postDelayed(animTick, 170);
+            }
+        }
+    };
     private float downRawX, downRawY;
     private int startX, startY;
     private boolean moved, longFired;
@@ -126,6 +144,8 @@ public class PetService extends Service {
 
     private void removePet() {
         animHandler.removeCallbacks(animTick);
+        animHandler.removeCallbacks(reactionTick);
+        reactionPlaying = false; reactionFrames.clear(); reactionIndex = 0;
         frames.clear(); frameIndex = 0;
         if (petView != null) { try { wm.removeView(petView); } catch (Throwable ignored) {} petView = null; }
         hideMenu();
@@ -253,6 +273,22 @@ public class PetService extends Service {
 
     private void poke() {
         if (petView == null) return;
+        String id = PetPrefs.currentId(this);
+        int n = PetPrefs.reactFrameCount(this, id);
+        if (n > 0) {
+            reactionFrames.clear();
+            for (int i = 0; i < n; i++) {
+                Bitmap b = PetPrefs.reactFrame(this, id, i);
+                if (b != null) reactionFrames.add(b);
+            }
+            if (!reactionFrames.isEmpty()) {
+                animHandler.removeCallbacks(animTick);
+                reactionPlaying = true; reactionIndex = 0;
+                petView.setImageBitmap(reactionFrames.get(0));
+                animHandler.postDelayed(reactionTick, 120);
+                return;
+            }
+        }
         petView.animate().cancel();
         petView.animate().scaleX(1.12f).scaleY(1.12f).setDuration(90)
                 .withEndAction(() -> {
