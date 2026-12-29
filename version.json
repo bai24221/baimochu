@@ -1,9 +1,9 @@
 {
-  "versionCode": 232,
-  "versionName": "3.0.24",
-  "size": "3131 KB",
-  "sha256": "c9199054491d8457379d77a747607afbf7d9f426de9fd4ba5c851e9069496ab7",
+  "versionCode": 233,
+  "versionName": "3.0.25",
+  "size": "9975 KB",
+  "sha256": "dbadbb2be0deac3fb4a4a01873cf71e4d3ee0e99858fdccdb1ee481df8c5db61",
   "date": "2026-12-29",
   "url": "https://raw.githubusercontent.com/bai24221/baimochu/main/app.apk",
-  "notes": "接入 Kotlin 编译器，直接使用 dsh-go 原版 PetMenuView/PetWheelGeometry 菜单源码（仅替换智慧校园功能图标/动作）"
+  "notes": "继续搬入 dsh-go 原版 PetView/PetSprites/PetPack/PetFrames 源码与完整宠物包资源，Kotlin 编译通过"
 }
